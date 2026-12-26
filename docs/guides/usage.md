@@ -6,7 +6,7 @@
 
 Itihas provides **queryable historical data**, not historical computation. It answers "what existed when and where" — calendar math, simulation, and AI queries belong in downstream projects (sankhya, avatara, hoosh).
 
-All data is initialized lazily on first call and cached in a global pointer. Subsequent calls return the cached vec.
+Each table is built on its first call and kept in static storage; subsequent calls return the same vec. See [Memory](#memory).
 
 ## Quick Start
 
@@ -231,10 +231,31 @@ astronomical numbering, where -500 would mean 501 BCE.
 ## Collections Are Shared
 
 `all_eras()`, `all_civilizations()` and the other `all_*()` functions return the
-cached table itself, not a copy. Treat it as read-only: the year-sorted views
-the range queries search are built from it once, so a record pushed onto it
-later is visible to `era_count()` and `era_by_name()` but not to
-`eras_containing()`.
+cached table itself, not a copy. Treat it as read-only.
+
+A record pushed onto a table is visible to `era_count()` and `era_by_name()` at
+once. Four queries search a year-sorted view that is built from the table once:
+`eras_containing()`, `civs_active_at()`, `events_between()` and
+`campaigns_between()`. They are sure to find the record only when it was pushed
+before the first such query ran on that table.
+
+The push also moves the table's list of records out of static storage, onto the heap
+or into the open `alloc_push()` scope. The table is then lost with that memory: do
+not push onto one and call `alloc_reset()`, or reset the scope, while the library is
+still in use.
+
+## Memory
+
+The tables, their year-sorted views and everything else the library keeps
+between calls live in static storage. They stay valid after `alloc_reset()`, and
+after the memory behind an `alloc_push()` scope is reset, even when the first
+call was made inside that scope. A table you have pushed a record onto is the one
+exception: see [above](#collections-are-shared).
+
+What a call returns is the caller's: the vec of a filter, a JSON Str, a decoded
+record and a hoosh response are ordinary allocations, made in the open scope if
+there is one, and gone when that memory is reset. The records a filter's vec
+points at are the table's own and stay.
 
 ## JSON
 
@@ -275,9 +296,15 @@ integer codes (`"category": 0`), not variant names, and list fields (`traits`,
 `language`, `civilizations`) are one `;`-joined string, not an array. A v1.x
 document therefore does not decode: `"category": "Ancient"` is refused.
 
-The checks are serde's derive on the Rust types, and so are the messages
-(serde_json's " at line L column C" suffix is dropped, since bayan's tree keeps
-no positions):
+The checks and the messages are those of serde's derive on the Rust types, with
+these differences:
+
+- serde_json's " at line L column C" suffix is dropped, since bayan's tree keeps
+  no positions.
+- Text that does not parse is reported in bayan's words, not serde_json's.
+- An array is refused. The derive also reads one as the fields in order.
+- A string inside a message is quoted as JSON quotes it, where Rust writes a
+  control or other unprintable character as `\u{1}`.
 
 | Input | Message |
 |-------|---------|
@@ -285,7 +312,9 @@ no positions):
 | A field left out: `{}` | ``missing field `name` `` |
 | A string year: `"start_year": "x"` | `invalid type: string "x", expected i32` |
 | A float year: `"start_year": 5.0` | ``invalid type: floating point `5.0`, expected i32`` |
-| A year outside i32: `"end_year": 2147483648` | ``invalid value: integer `2147483648`, expected i32`` |
+| A year outside i32, from -2^63 to 2^64 - 1: `"end_year": 2147483648` | ``invalid value: integer `2147483648`, expected i32`` |
+| `-0`, which is a float to serde_json too | ``invalid type: floating point `-0.0`, expected i32`` |
+| An integer outside even that, a float in the same way: `"end_year": 18446744073709551616` | ``invalid type: floating point `1.8446744073709552e+19`, expected i32`` |
 | A code outside its enum: `"category": 9` | ``invalid value: integer `9`, expected variant index 0 <= i < 6`` |
 | A non-string text field: `"name": null` | `invalid type: null, expected a string` |
 | A field twice (only in a tree built in code) | ``duplicate field `name` `` |
@@ -302,7 +331,8 @@ Two things to keep in mind:
 
 - **The record borrows the tree's strings.** Its Str fields point into the
   decoded tree, so keep the tree as long as the record. The default allocator
-  never frees it; an arena you reset does.
+  never frees it; an arena you reset does, one opened as an `alloc_push()` scope
+  included.
 - **Map the Err; do not `?` it into your own type.** The payload is an
   `ItihasErr`, not your library's error record. Read `itihas_err_msg(e)` and
   wrap it in your own error.

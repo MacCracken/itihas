@@ -39,6 +39,109 @@ fn xalloc(n) {
     return p;
 }
 
+# ----------------------------------------------------------------
+# Storage for what the library keeps
+# ----------------------------------------------------------------
+# Every table, its sorted view and the decoders' key lists are built once, on
+# first use, and held in globals until the process ends. They are built on the
+# heap and cannot stay there: alloc_reset() takes the whole heap back, and since
+# cyrius 6.7.19 a caller's alloc_push() routes every allocation, the ones made in
+# here included, into memory the caller reuses. The global would then point at
+# whatever was written there next, which is what it did through 2.7.0. So the
+# finished table is copied into a static array declared beside it, which neither
+# reaches, and the global holds the copy. Anything else a global keeps between
+# calls has to go the same way.
+#
+# What a copy writes, and where, depends only on the table, and each word is
+# written once with its final value. Copying a table again changes nothing for a
+# reader that already holds it.
+#
+# `cur` is two words of the caller's: the next free address and the end of the
+# array.
+
+# The next `n` bytes of the array. Aborts, as xalloc does, when they do not fit:
+# the table grew and the array beside it did not.
+fn _itihas_keep_room(cur, n) {
+    var at = load64(cur);
+    if (n > load64(cur + 8) - at) {
+        var msg = "itihas: fatal - a table has outgrown its static storage\n";
+        syscall(SYS_WRITE, 2, msg, strlen(msg));
+        syscall(SYS_EXIT, 134);
+    }
+    store64(cur, at + n);
+    return at;
+}
+
+# Copy the vec `v` itself, not what its elements point at.
+fn _itihas_keep_vec(cur, v) {
+    var n = vec_len(v);
+    var out = _itihas_keep_room(cur, 24 + n * 8);
+    for (var i = 0; i < n; i = i + 1) { store64(out + 24 + i * 8, vec_get(v, i)); }
+    store64(out, out + 24);      # a vec is { elements, length, capacity }
+    store64(out + 8, n);
+    store64(out + 16, n);
+    return out;
+}
+
+# Copy the vec `v` and its records, `size` bytes each. `strs` has bit f set when
+# field f is a Str, whose header is copied with it; the characters are literals.
+fn _itihas_keep_table(cur, v, size, strs) {
+    var n = vec_len(v);
+    var fields = size / 8;
+    var out = _itihas_keep_room(cur, 24 + n * 8);
+    for (var i = 0; i < n; i = i + 1) {
+        var src = vec_get(v, i);
+        var rec = _itihas_keep_room(cur, size);
+        for (var f = 0; f < fields; f = f + 1) {
+            var x = load64(src + f * 8);
+            if ((strs & (1 << f)) != 0) {
+                var s = _itihas_keep_room(cur, 16);
+                store64(s, str_data(x));
+                store64(s + 8, str_len(x));
+                x = s;
+            }
+            store64(rec + f * 8, x);
+        }
+        store64(out + 24 + i * 8, rec);
+    }
+    store64(out, out + 24);
+    store64(out + 8, n);
+    store64(out + 16, n);
+    return out;
+}
+
+# _itihas_keep_table into the `cap` bytes at `store`.
+fn _itihas_keep(v, store, cap, size, strs) {
+    var cur[16];
+    store64(&cur, store);
+    store64(&cur + 8, store + cap);
+    return _itihas_keep_table(&cur, v, size, strs);
+}
+
+# The kept table `src` sorted by `cmp`, made on first use and held in the global whose
+# address is `held`. It goes into the `cap` bytes at `store` and shares the table's
+# records.
+#
+# A row that a caller pushed onto the table before the first range query is in it, and
+# can take it past `cap`, which has room for the library's own rows. It then stays in
+# the memory it was sorted in, as the row does. When that is an open scope's, which can
+# end before the row does, it is not held, and the next query sorts the table again.
+fn _itihas_sorted_view(held, src, cmp, store, cap) {
+    var view = vec_new();
+    var n = vec_len(src);
+    for (var i = 0; i < n; i = i + 1) { vec_push(view, vec_get(src, i)); }
+    vec_sort(view, cmp);
+    if (24 + n * 8 <= cap) {
+        var cur[16];
+        store64(&cur, store);
+        store64(&cur + 8, store + cap);
+        view = _itihas_keep_vec(&cur, view);
+    }
+    elif (alloc_scope_used() > 0) { return view; }
+    store64(held, view);
+    return view;
+}
+
 # Convert Str to lowercase (ASCII only, allocates new)
 #must_use
 fn str_lower(s) {

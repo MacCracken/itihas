@@ -69,12 +69,15 @@ fn resp_new(src, content: Str, data: Str) {
 
 # Where the answer came from: SRC_DATA, SRC_LLM or SRC_HYBRID.
 #must_use
+#inline
 fn resp_source(r) { return load64(r+RESP_SRC); }
 # The answer text (Str).
 #must_use
+#inline
 fn resp_content(r) { return load64(r+RESP_CONTENT); }
 # The supporting records as JSON (Str); "[]" or empty when there are none.
 #must_use
+#inline
 fn resp_data(r) { return load64(r+RESP_DATA); }
 
 # ----------------------------------------------------------------
@@ -283,25 +286,6 @@ fn _build_post_header(buf, path, host, body_len) {
     return pos;
 }
 
-# Write exactly `len` bytes from `buf` to `fd`, looping over short writes.
-# Returns 1 on success, 0 if any write fails. A single unchecked SYS_WRITE could
-# send a partial request body, which the server then blocks on forever.
-#
-# Through the stdlib's _fd_write_nosigpipe, not a raw SYS_WRITE: a peer that
-# resets the connection mid-body turned the next write into SIGPIPE, which kills
-# the HOST process (measured: exit 141 with a 16 MiB body). It sends with
-# MSG_NOSIGNAL on Linux and sets SO_NOSIGPIPE on macOS, so the failure comes
-# back as -EPIPE and is reported like any other short write. CYRIUS-2026-0025.
-fn _write_all(fd, buf, len) {
-    var off = 0;
-    while (off < len) {
-        var w = _fd_write_nosigpipe(fd, buf + off, len - off);
-        if (w <= 0) { return 0; }
-        off = off + w;
-    }
-    return 1;
-}
-
 fn _hoosh_warn(msg, len) {
     sakshi_warn(msg, len);
     return 0;
@@ -311,26 +295,28 @@ fn _hoosh_warn(msg, len) {
 # parsed HTTP response, or 0 on any failure (socket, connect, short write,
 # read error/timeout, oversized or empty response). Failures are logged via
 # sakshi_warn; the socket is closed on every exit path.
+#
+# Every socket operation goes through lib/net.cyr. The raw syscalls that stood
+# here through 2.7.0 exist only on Linux and macOS: Windows reaches sockets
+# through ws2_32, and agnos connects with a call of its own shape.
 fn hoosh_post(port, body: Str) {
-    var fd = syscall(SYS_SOCKET, 2, 1, 0);
-    if (fd < 0) {
+    var st, fd = tcp_socket();
+    if (is_err_result(st) == 1) {
         _hoosh_warn("hoosh_post: socket() failed", 27);
         return 0;
     }
     # Close the socket on every exit path below (connect failure, short write,
     # read error, truncation, success) — one defer replaces the per-path close.
-    # SYS_CLOSE, not a bare 3: the literal is close() only on x86_64 Linux and
-    # is io_cancel on aarch64 (where close is 57).
-    defer { syscall(SYS_CLOSE, fd); }
+    # sock_close, not sys_close: a Windows socket is not a file handle.
+    defer { sock_close(fd); }
 
     # Bound every blocking phase. Without these a process squatting the port
     # hangs the caller forever with no cancellation path.
     sock_set_recv_timeout(fd, HOOSH_TIMEOUT_SECS, 0);
     sock_set_send_timeout(fd, HOOSH_TIMEOUT_SECS, 0);
 
-    var sa = sockaddr_in(0x0100007F, port);
-    var cr = syscall(SYS_CONNECT, fd, sa, 16);
-    if (cr < 0) {
+    var ct, cerr = sock_connect(fd, INADDR_LOOPBACK(), port);
+    if (is_err_result(ct) == 1) {
         _hoosh_warn("hoosh_post: connect() refused", 29);
         return 0;
     }
@@ -349,11 +335,14 @@ fn hoosh_post(port, body: Str) {
         _hoosh_warn("hoosh_post: request header exceeds buffer", 41);
         return 0;
     }
-    if (_write_all(fd, hdr, hlen) == 0) {
+    # sock_send_all loops over short writes: a partial request body leaves the
+    # server waiting for the rest. A peer that resets the connection mid-body is
+    # -EPIPE here, never SIGPIPE, which would kill the host process.
+    if (sock_send_all(fd, hdr, hlen) < 0) {
         _hoosh_warn("hoosh_post: short write sending headers", 39);
         return 0;
     }
-    if (_write_all(fd, body_data, body_len) == 0) {
+    if (sock_send_all(fd, body_data, body_len) < 0) {
         _hoosh_warn("hoosh_post: short write sending body", 36);
         return 0;
     }
@@ -372,7 +361,9 @@ fn hoosh_post(port, body: Str) {
     # a read error (n < 0, e.g. ECONNRESET or the recv timeout firing), and the
     # buffer filling (count becomes 0, which read reports as EOF).
     while (n > 0 && total < HOOSH_RESP_CAP) {
-        n = syscall(SYS_READ, fd, rbuf + total, HOOSH_RESP_CAP - total);
+        var rt, got = sock_recv(fd, rbuf + total, HOOSH_RESP_CAP - total);
+        n = got;
+        if (is_err_result(rt) == 1) { n = 0 - 1; }
         if (n > 0) {
             total = total + n;
             if (head_end < 0) {
@@ -687,6 +678,9 @@ fn _extract_tool_call(body, body_len) {
 # ----------------------------------------------------------------
 # Parse tool call into HistoryQuery
 # ----------------------------------------------------------------
+# The HistoryQuery for the call of tool `name` with the JSON object `args_json`, or 0
+# when the tool is not one of the five below, an argument is missing, null or empty, a
+# year is no whole number, or bayan_json_parse refuses the object.
 #must_use
 fn parse_tool_call(name: Str, args_json: Str) {
     var args = bayan_json_parse(args_json);

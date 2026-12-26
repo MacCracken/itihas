@@ -5,8 +5,8 @@
 **Itihas** (Sanskrit: इतिहास — "thus it was", history, chronicle) — Structured world history: civilizations, eras, events, historical figures, campaigns, sites, trade routes, and calendar metadata
 
 - **Type**: Cyrius library (ported from Rust v1.5.0)
-- **License**: GPL-3.0
-- **Compiler**: Cyrius 6.7.18 — pinned in `cyrius.cyml` `[package].cyrius`
+- **License**: GPL-3.0-only
+- **Compiler**: Cyrius 6.7.24 — pinned in `cyrius.cyml` `[package].cyrius`
 - **Version**: SemVer 2.0.0
 
 ## Consumers
@@ -64,7 +64,8 @@ sankhya (ancient math), avatara (simulation), kiran (game engine), joshua (strat
 - **Tests + benchmarks are the way.** Minimum 80%+ coverage target.
 - **Own the stack.** If an AGNOS project wraps an external lib, depend on the AGNOS project.
 - **No magic.** Every operation is measurable, auditable, traceable.
-- **Cyrius attributes use bare `#attr` syntax**, not Rust's `#[attr]` (in Cyrius `#[...]` is just a comment — a silent no-op). Real, compiler-recognized attributes: `#must_use`, `#deprecated("reason")`, `#regalloc N`, `#derive(...)`, `#ref`, `#skip-lint`. (`#non_exhaustive`/`#inline` are NOT Cyrius attributes.)
+- **Cyrius attributes use bare `#attr` syntax**, not Rust's `#[attr]` (in Cyrius `#[...]` is just a comment — a silent no-op). Real, compiler-recognized attributes: `#must_use`, `#deprecated("reason")`, `#regalloc N`, `#derive(...)`, `#ref`, `#inline`, `#skip-lint`. (`#non_exhaustive` is NOT a Cyrius attribute.)
+- **`#inline`** on field accessors, so a query loop reads a field through its public name with no call.
 - **`#must_use`** on pure functions whose result is a bug to discard (warns at `fn();` statement use; assignment/return/arg-passing are fine).
 - **`#regalloc`** on benchmark-proven hot paths (routes hot locals to callee-saved regs). Never add it without a measured win — numbers in the CSV.
 - **`#deprecated("reason")`** on stale APIs; warns at every call site.
@@ -90,7 +91,7 @@ Root files (required):
   CONTRIBUTING.md    — fork, branch, make check, PR workflow
   SECURITY.md        — supported versions, scope, reporting
   CODE_OF_CONDUCT.md — Contributor Covenant
-  LICENSE            — GPL-3.0
+  LICENSE            — GPL-3.0-only
 
 docs/ (required):
   architecture/
@@ -101,7 +102,7 @@ docs/ (required):
 
 docs/ (present):
   development/
-    mcp-port-reference.md — spec for the one module not yet ported (mcp/daimon)
+    mcp-port-reference.md — the spec src/mcp.cyr was written against in 2.5.0
   guides/
     usage.md         — patterns, philosophy, code examples
   sources/

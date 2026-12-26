@@ -6,6 +6,12 @@ enum CausOff { CAUS_CAUSE=0; CAUS_EFFECT=8; CAUS_STR=16; CAUS_DESC=24; CAUS_SIZE
 var caus_vec = 0;
 var caus_init_done = 0;
 
+# Where the finished table is kept (util.cyr): a vec of 13 records of 4 fields,
+# 3 of them Strs, named by the mask.
+const _CAUS_KEEP_WORDS = 3 + 13 * (1 + 4 + 3 * 2);
+const _CAUS_KEEP_STRS = (1 << (CAUS_CAUSE / 8)) | (1 << (CAUS_EFFECT / 8)) | (1 << (CAUS_DESC / 8));
+var _caus_keep[_CAUS_KEEP_WORDS];
+
 # Allocate a causal-link record. Normally only build_causalities calls this.
 #must_use
 fn caus_new(cause: Str, effect: Str, str, desc: Str) {
@@ -16,15 +22,19 @@ fn caus_new(cause: Str, effect: Str, str, desc: Str) {
 }
 # The cause, by event name (Str); event_by_name resolves it.
 #must_use
+#inline
 fn caus_cause(p) { return load64(p+CAUS_CAUSE); }
 # The effect, by event name (Str); always later than the cause.
 #must_use
+#inline
 fn caus_effect(p) { return load64(p+CAUS_EFFECT); }
 # Strength of the link, one of the STRENGTH_* values.
 #must_use
+#inline
 fn caus_strength(p) { return load64(p+CAUS_STR); }
 # Why the cause led to the effect (Str).
 #must_use
+#inline
 fn caus_desc(p) { return load64(p+CAUS_DESC); }
 
 # Build the causal-link table (13 rows). Called once by the lazy initializer.
@@ -50,7 +60,11 @@ fn build_causalities() {
 # All 13 causal links in table order; built on first call. Shared: do not modify the vec.
 #must_use
 fn all_causalities() {
-    if (caus_init_done == 0) { caus_vec = build_causalities(); caus_init_done = 1; }
+    if (caus_init_done == 0) {
+        caus_vec = _itihas_keep(build_causalities(), &_caus_keep, _CAUS_KEEP_WORDS * 8,
+          CAUS_SIZE, _CAUS_KEEP_STRS);
+        caus_init_done = 1;
+    }
     return caus_vec;
 }
 # Number of causal links (13).
@@ -153,7 +167,9 @@ fn causal_chain(event_name: Str, max_depth) {
 
 # A chain entry's event name (Str).
 #must_use
+#inline
 fn chain_entry_name(p) { return load64(p + CH_NAME); }
 # A chain entry's distance from the starting event, from 1.
 #must_use
+#inline
 fn chain_entry_depth(p) { return load64(p + CH_DEPTH); }

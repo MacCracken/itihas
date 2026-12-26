@@ -12,7 +12,7 @@ Thank you for your interest in contributing to Itihas.
 
 ## Prerequisites
 
-- Cyrius 6.7.18 (`cyriusly install 6.7.18`) — pinned in `cyrius.cyml`
+- Cyrius 6.7.24 (`cyriusly install 6.7.24`) — pinned in `cyrius.cyml`
 
 ## Commands
 
@@ -37,8 +37,13 @@ Thank you for your interest in contributing to Itihas.
 3. String fields are `: Str` parameters, so a literal is wrapped automatically.
 4. Record the source for every new or changed fact in the matching
    `docs/sources/*.md` file.
-5. Update the count assertions in `src/main.cyr` and `tests/itihas.tcyr`.
-6. Verify: `cyrius build src/main.cyr build/itihas && ./build/itihas`, then the
+5. Update the row count in the module's `_*_KEEP_WORDS` constants (the table's
+   and, where there is one, the sorted view's). A table that outgrows its array
+   aborts on first use with a message that says so. A sorted view that outgrows its
+   own goes to the heap instead, and the suite's "sorted view is in its array"
+   assertions fail.
+6. Update the count assertions in `src/main.cyr` and `tests/itihas.tcyr`.
+7. Verify: `cyrius build src/main.cyr build/itihas && ./build/itihas`, then the
    full suite.
 
 ## Code Style
@@ -48,8 +53,10 @@ Thank you for your interest in contributing to Itihas.
   Modules not yet migrated still use an offset enum plus `load64`/`store64`
   accessors. Keep the offset enum in sync with the struct, and pin each field's
   offset in the tests.
-- Hot query paths call the generated `X_field(p)` accessors directly, not the
-  public `x_field(p)` wrappers: Cyrius does not inline.
+- Field accessors are `#inline`, so a hot query path can call the public
+  `x_field(p)` and pay for one load, not a call.
+- Anything a global keeps between calls goes into static storage, not onto the
+  heap: see "Storage for what the library keeps" in `src/util.cyr`.
 - Every public function gets a `#` doc comment directly above it (or above its
   attribute); `cyrius audit` counts the ones that do not.
 - `#must_use` on pure functions whose result it is a bug to discard.
@@ -73,4 +80,4 @@ Thank you for your interest in contributing to Itihas.
 
 ## License
 
-By contributing, you agree that your contributions will be licensed under GPL-3.0.
+By contributing, you agree that your contributions will be licensed under GPL-3.0-only.

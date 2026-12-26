@@ -37,7 +37,7 @@ itihas/
 │   ├── hoosh.cyr         — LLM-powered historical queries + data-answer path
 │   └── mcp.cyr           — five MCP tools over bote (opt-in, not in the bundle)
 ├── tests/
-│   ├── itihas.tcyr       — full unit suite, 525 assertions (cyrius test)
+│   ├── itihas.tcyr       — full unit suite, 607 assertions (cyrius test)
 │   └── itihas.bcyr       — 36-benchmark suite (cyrius bench)
 ├── tests-mcp/
 │   └── itihas-mcp.tcyr   — MCP suite, 65 assertions (--features mcp)
@@ -78,14 +78,20 @@ Year / region query
 | Sites | 32 | Pompeii, Machu Picchu, Angkor Wat, Gobekli Tepe |
 | Trade Routes | 15 | Silk Road, Trans-Saharan, Amber Road |
 
-## Heap Structure
+## Record Storage
 
-Each module uses heap-allocated records via `alloc()` + `store64`/`load64`.
-Field offsets defined as enum constants (e.g., `ERA_NAME=0; ERA_START=8;`).
-Accessor functions provide read access (e.g., `fn era_name(p) { return load64(p+ERA_NAME); }`).
+A record is a block of 8-byte fields at offsets named by an enum
+(`CIV_NAME=0; CIV_REGION=8;`), read through `#inline` accessors
+(`fn civ_name(p) { return load64(p+CIV_NAME); }`). `era` puts a
+`#derive(accessors)` struct over the same layout, and its accessors call the
+generated ones (`fn era_name(p) { return Era_name(p); }`).
 
-Data is initialized lazily on first access and cached in a global pointer.
-Subsequent calls return the cached vec.
+A table is built on first access with `xalloc()`, then copied into a static
+array declared beside it: the vec, its records and their Str headers. Subsequent
+calls return that copy, which neither `alloc_reset()` nor a caller's
+`alloc_push()` scope can take back. The year-sorted views and the JSON decoders'
+key lists are kept the same way. The arrays take 50,424 bytes of zero-initialized
+memory, and nothing in the file.
 
 ## Downstream Consumers
 
@@ -102,12 +108,11 @@ itihas
 
 ## Design Principles
 
-- **Data-driven**: Historical data as structured heap records with typed accessors
+- **Data-driven**: Historical data as fixed-layout records in static storage, read through accessors
 - **Queryable**: Every dataset supports lookup, filtering by year/region/category
 - **Composable**: Each module is independent — consumers include only what they need
 - **No third-party deps**: Cyrius stdlib only, regenerated into `lib/` from the
   `[package].cyrius` pin rather than vendored in-repo
 - **Graph-ready**: Causality chains and interaction graphs for relational queries
-- **Compact**: a 536 KB static ELF with all 338 entities under `CYRIUS_DCE=1` (1.3 MB
-  without). About 340 KB of it is Unicode tables that bayan has pulled in since cyrius
-  6.7.13; DCE removes unreachable functions but not data
+- **Compact**: a 138 KB static ELF with all 338 entities under `CYRIUS_DCE=1` (714 KB
+  without)

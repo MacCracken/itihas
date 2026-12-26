@@ -49,7 +49,7 @@ CYRIUS_DCE=1 cyrius build src/main.cyr build/itihas
 cyrius test tests/itihas.tcyr
 ```
 
-Requires Cyrius 6.7.18 (`cyriusly install 6.7.18`) — pinned in `cyrius.cyml`.
+Requires Cyrius 6.7.24 (`cyriusly install 6.7.24`) — pinned in `cyrius.cyml`.
 
 ### MCP tools (optional)
 
@@ -81,11 +81,15 @@ include "itihas/dist/itihas.cyr"
 ```
 
 Add itihas to your `cyrius.cyml` `[deps]`. `cyrius deps` vendors the stdlib
-leaves named in `dist/itihas.deps` (11 as of 2.5.2, `sakshi` among them), and
+leaves named in `dist/itihas.deps` (12 of them, `sakshi` among them), and
 the bundle opens with a matching `# Requires` block, so the include alone
 compiles. Declare in your own `[deps].stdlib` every stdlib family *your* code
 calls: the sidecar lists only what the bundle itself needs, not itihas's whole
 `[deps].stdlib`.
+
+The bundle needs cyrius 6.7.19 or later in the consumer's own pin. On 6.7.18 it
+stops at `undefined variable 'JTAG_UINT'`: the bundle uses names that the stdlib
+has had since 6.7.19.
 
 ## Architecture
 
@@ -109,7 +113,7 @@ Also feeds:
 ## Development
 
 ```bash
-cyrius test tests/itihas.tcyr   # Full unit suite (525 assertions)
+cyrius test tests/itihas.tcyr   # Full unit suite (607 assertions)
 ./scripts/bench-history.sh      # Benchmarks + history (mandatory per release)
 cyrius lint src/*.cyr           # Lint
 cyrius distlib                  # Regenerate dist/itihas.cyr
@@ -118,11 +122,10 @@ cyrius distlib                  # Regenerate dist/itihas.cyr
 ## Port History
 
 Ported from Rust v1.5.0 (8,846 lines) to Cyrius v2.0.0 (1,591 lines, 128 functions, 97 tests) on 2026-04-12.
-That release produced a 141KB static ELF binary. The current DCE build is 535KB (1.3MB without
-DCE). It grew with the stdlib snapshot, most recently by ~340KB of Unicode tables that bayan has
-included since cyrius 6.7.13. The Rust v1.5.0 source lives in git history only — it was removed once
-the port completed; see `docs/development/mcp-port-reference.md` for the one module that
-had not shipped.
+That release produced a 141KB static ELF binary. The current DCE build is 138KB (714KB without
+DCE). It was 537KB at 2.7.0, ~340KB of it Unicode tables that bayan no longer includes. The Rust
+v1.5.0 source lives in git history only — it was removed once the port completed; see
+`docs/development/mcp-port-reference.md` for the one module that had not shipped.
 See [benchmarks-rust-v-cyrius.md](benchmarks-rust-v-cyrius.md) for comparison.
 
 ## License

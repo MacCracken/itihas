@@ -7,6 +7,16 @@ enum BatOff { BAT_NAME=0; BAT_YEAR=8; BAT_LOC=16; BAT_DESC=24; BAT_SIZE=32; }
 var camp_vec = 0;
 var camp_init_done = 0;
 
+# Where the finished table is kept (util.cyr): a vec of 14 campaigns of 10
+# fields, 6 of them Strs, named by the mask, and before them each campaign's own
+# vec of battles, 35 in all, of 4 fields, 3 of them Strs.
+const _CAMP_KEEP_WORDS = 3 + 14 * (1 + 10 + 6 * 2) + 14 * 3 + 35 * (1 + 4 + 3 * 2);
+const _CAMP_KEEP_STRS = (
+  (1 << (CAMP_NAME / 8)) | (1 << (CAMP_REGION / 8)) | (1 << (CAMP_BELLA / 8)) |
+  (1 << (CAMP_BELLB / 8)) | (1 << (CAMP_CMDS / 8)) | (1 << (CAMP_DESC / 8)));
+const _BAT_KEEP_STRS = (1 << (BAT_NAME / 8)) | (1 << (BAT_LOC / 8)) | (1 << (BAT_DESC / 8));
+var _camp_keep[_CAMP_KEEP_WORDS];
+
 #must_use
 # `ba`/`bb` belligerents are FREE-TEXT `;`-lists, not keys into all_civilizations().
 fn camp_new(name: Str, region: Str, sy, ey, ba: Str, bb: Str, cmds: Str, out, desc: Str) {
@@ -19,45 +29,59 @@ fn camp_new(name: Str, region: Str, sy, ey, ba: Str, bb: Str, cmds: Str, out, de
 }
 # The campaign's name (Str).
 #must_use
+#inline
 fn camp_name(p) { return load64(p+CAMP_NAME); }
 # Region (Str); matched by substring in campaigns_by_region.
 #must_use
+#inline
 fn camp_region(p) { return load64(p+CAMP_REGION); }
 # First year: negative is BCE, no year zero.
 #must_use
+#inline
 fn camp_start(p) { return load64(p+CAMP_START); }
 # Last year, inclusive.
 #must_use
+#inline
 fn camp_end(p) { return load64(p+CAMP_END); }
 # Outcome for side A, one of the OUT_* values.
 #must_use
+#inline
 fn camp_out(p) { return load64(p+CAMP_OUT); }
 # Commanders, as a `;`-list (Str); see campaigns_by_commander.
 #must_use
+#inline
 fn camp_cmds(p) { return load64(p+CAMP_CMDS); }
 # Side A's belligerents, as a free-text `;`-list (Str).
 #must_use
+#inline
 fn camp_bella(p) { return load64(p+CAMP_BELLA); }
 # Side B's belligerents, as a free-text `;`-list (Str).
 #must_use
+#inline
 fn camp_bellb(p) { return load64(p+CAMP_BELLB); }
 # Its battles, a vec of battle records in table order (bat_* accessors).
 #must_use
+#inline
 fn camp_battles(p) { return load64(p+CAMP_BATTLES); }
 # One-line description (Str).
 #must_use
+#inline
 fn camp_desc(p) { return load64(p+CAMP_DESC); }
 # A battle's name (Str).
 #must_use
+#inline
 fn bat_name(p) { return load64(p+BAT_NAME); }
 # A battle's year, inside its campaign's years.
 #must_use
+#inline
 fn bat_year(p) { return load64(p+BAT_YEAR); }
 # A battle's location (Str).
 #must_use
+#inline
 fn bat_loc(p) { return load64(p+BAT_LOC); }
 # A battle's one-line description (Str).
 #must_use
+#inline
 fn bat_desc(p) { return load64(p+BAT_DESC); }
 
 # Append a battle record to `camp`. Used by build_campaigns while assembling the table.
@@ -138,28 +162,43 @@ fn build_campaigns() {
     return v;
 }
 
+# Keep the table build_campaigns just made: each campaign's battles first, so that
+# the campaign copied after them already points at the copy.
+fn _camp_keep_table(v) {
+    var cur[16];
+    store64(&cur, &_camp_keep);
+    store64(&cur + 8, &_camp_keep + _CAMP_KEEP_WORDS * 8);
+    var n = vec_len(v);
+    for (var i = 0; i < n; i = i + 1) {
+        var c = vec_get(v, i);
+        store64(c + CAMP_BATTLES, _itihas_keep_table(&cur, camp_battles(c), BAT_SIZE, _BAT_KEEP_STRS));
+    }
+    return _itihas_keep_table(&cur, v, CAMP_SIZE, _CAMP_KEEP_STRS);
+}
+
 # All 14 campaigns in table order; built on first call. Shared: do not modify the vec.
 #must_use
 fn all_campaigns() {
-    if (camp_init_done == 0) { camp_vec = build_campaigns(); camp_init_done = 1; }
+    if (camp_init_done == 0) {
+        camp_vec = _camp_keep_table(build_campaigns());
+        camp_init_done = 1;
+    }
     return camp_vec;
 }
 
 var camp_start_vec = 0;
-var camp_start_done = 0;
+
+# Where the sorted view is kept (util.cyr): a vec of 14 records.
+const _CAMP_START_KEEP_WORDS = 3 + 14;
+var _camp_start_keep[_CAMP_START_KEEP_WORDS];
 
 # The campaign table in ascending start-year order, built once. Same rationale
 # as all_events_by_year in event.cyr.
 #must_use
 fn all_campaigns_by_start() {
-    if (camp_start_done == 0) {
-        var src = all_campaigns();
-        var out = vec_new();
-        var n = vec_len(src);
-        for (var i = 0; i < n; i = i + 1) { vec_push(out, vec_get(src, i)); }
-        vec_sort(out, &_cmp_camp_start);
-        camp_start_vec = out;
-        camp_start_done = 1;
+    if (camp_start_vec == 0) {
+        return _itihas_sorted_view(&camp_start_vec, all_campaigns(), &_cmp_camp_start,
+          &_camp_start_keep, _CAMP_START_KEEP_WORDS * 8);
     }
     return camp_start_vec;
 }

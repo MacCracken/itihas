@@ -6,6 +6,12 @@ enum FigOff { FIG_NAME=0; FIG_BIRTH=8; FIG_DEATH=16; FIG_CIV=24; FIG_DOM=32; FIG
 var fig_vec = 0;
 var fig_init_done = 0;
 
+# Where the finished table is kept (util.cyr): a vec of 52 records of 6 fields,
+# 3 of them Strs, named by the mask.
+const _FIG_KEEP_WORDS = 3 + 52 * (1 + 6 + 3 * 2);
+const _FIG_KEEP_STRS = (1 << (FIG_NAME / 8)) | (1 << (FIG_CIV / 8)) | (1 << (FIG_DESC / 8));
+var _fig_keep[_FIG_KEEP_WORDS];
+
 #must_use
 # `civ` is FREE TEXT, not a key into all_civilizations() — see docs/guides/usage.md.
 fn fig_new(name: Str, by, dy, civ: Str, dom, desc: Str) {
@@ -16,21 +22,27 @@ fn fig_new(name: Str, by, dy, civ: Str, dom, desc: Str) {
 }
 # The figure's name (Str).
 #must_use
+#inline
 fn fig_name(p) { return load64(p+FIG_NAME); }
 # Birth year: negative is BCE, no year zero. Approximate for ancient figures.
 #must_use
+#inline
 fn fig_birth(p) { return load64(p+FIG_BIRTH); }
 # Death year, same convention as fig_birth.
 #must_use
+#inline
 fn fig_death(p) { return load64(p+FIG_DEATH); }
 # Civilization, as free text (Str): not necessarily a civilization record.
 #must_use
+#inline
 fn fig_civ(p) { return load64(p+FIG_CIV); }
 # Domain, one of the DOM_* values.
 #must_use
+#inline
 fn fig_domain(p) { return load64(p+FIG_DOM); }
 # One-line description (Str).
 #must_use
+#inline
 fn fig_desc(p) { return load64(p+FIG_DESC); }
 
 # Build the historical-figure table (52 rows). Called once by the lazy initializer.
@@ -95,7 +107,11 @@ fn build_figs() {
 # All 52 figures in table order; built on first call. Shared: do not modify the vec.
 #must_use
 fn all_figures() {
-    if (fig_init_done == 0) { fig_vec = build_figs(); fig_init_done = 1; }
+    if (fig_init_done == 0) {
+        fig_vec = _itihas_keep(build_figs(), &_fig_keep, _FIG_KEEP_WORDS * 8,
+          FIG_SIZE, _FIG_KEEP_STRS);
+        fig_init_done = 1;
+    }
     return fig_vec;
 }
 # Number of figures (52).

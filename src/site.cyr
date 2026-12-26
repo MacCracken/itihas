@@ -12,6 +12,14 @@ enum SiteDisc { SITE_DISC_NONE = 0; }
 var site_vec = 0;
 var site_init_done = 0;
 
+# Where the finished table is kept (util.cyr): a vec of 32 records of 9 fields,
+# 5 of them Strs, named by the mask.
+const _SITE_KEEP_WORDS = 3 + 32 * (1 + 9 + 5 * 2);
+const _SITE_KEEP_STRS = (
+  (1 << (SITE_NAME / 8)) | (1 << (SITE_LOC / 8)) | (1 << (SITE_REG / 8)) | (1 << (SITE_CIV / 8)) |
+  (1 << (SITE_DESC / 8)));
+var _site_keep[_SITE_KEEP_WORDS];
+
 #must_use
 # `civ` is FREE TEXT, not a key into all_civilizations() — see docs/guides/usage.md.
 fn site_new(name: Str, loc: Str, reg: Str, st, civ: Str, sy, ey, disc, desc: Str) {
@@ -23,30 +31,39 @@ fn site_new(name: Str, loc: Str, reg: Str, st, civ: Str, sy, ey, disc, desc: Str
 }
 # The site's name (Str).
 #must_use
+#inline
 fn site_name(p) { return load64(p+SITE_NAME); }
 # Modern country or location (Str).
 #must_use
+#inline
 fn site_loc(p) { return load64(p+SITE_LOC); }
 # Region (Str); matched by substring in sites_by_region.
 #must_use
+#inline
 fn site_region(p) { return load64(p+SITE_REG); }
 # Site type, one of the ST_* values.
 #must_use
+#inline
 fn site_type(p) { return load64(p+SITE_TYPE); }
 # Civilization, as free text (Str): not necessarily a civilization record.
 #must_use
+#inline
 fn site_civ(p) { return load64(p+SITE_CIV); }
 # First year of occupation: negative is BCE, no year zero.
 #must_use
+#inline
 fn site_start(p) { return load64(p+SITE_START); }
 # Last year of occupation, inclusive.
 #must_use
+#inline
 fn site_end(p) { return load64(p+SITE_END); }
 # Year of first documented (re)discovery, or SITE_DISC_NONE for a site never lost.
 #must_use
+#inline
 fn site_disc(p) { return load64(p+SITE_DISC); }
 # One-line description (Str).
 #must_use
+#inline
 fn site_desc(p) { return load64(p+SITE_DESC); }
 
 # Build the archaeological-site table (32 rows). Called once by the lazy initializer.
@@ -91,7 +108,11 @@ fn build_sites() {
 # All 32 sites in table order; built on first call. Shared: do not modify the vec.
 #must_use
 fn all_sites() {
-    if (site_init_done == 0) { site_vec = build_sites(); site_init_done = 1; }
+    if (site_init_done == 0) {
+        site_vec = _itihas_keep(build_sites(), &_site_keep, _SITE_KEEP_WORDS * 8,
+          SITE_SIZE, _SITE_KEEP_STRS);
+        site_init_done = 1;
+    }
     return site_vec;
 }
 # Number of sites (32).

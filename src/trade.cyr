@@ -12,6 +12,14 @@ enum RouteOff { ROUTE_NAME=0; ROUTE_REGIONS=8; ROUTE_TYPE=16; ROUTE_CIVS=24; ROU
 var route_vec = 0;
 var route_init_done = 0;
 
+# Where the finished table is kept (util.cyr): a vec of 15 records of 8 fields,
+# 5 of them Strs, named by the mask.
+const _ROUTE_KEEP_WORDS = 3 + 15 * (1 + 8 + 5 * 2);
+const _ROUTE_KEEP_STRS = (
+  (1 << (ROUTE_NAME / 8)) | (1 << (ROUTE_REGIONS / 8)) | (1 << (ROUTE_CIVS / 8)) |
+  (1 << (ROUTE_COMM / 8)) | (1 << (ROUTE_DESC / 8)));
+var _route_keep[_ROUTE_KEEP_WORDS];
+
 #must_use
 # `civs` is a FREE-TEXT `;`-list, not keys into all_civilizations().
 fn rt_new(name: Str, regions: Str, rtype, civs: Str, comm: Str, sy, ey, desc: Str) {
@@ -23,27 +31,35 @@ fn rt_new(name: Str, regions: Str, rtype, civs: Str, comm: Str, sy, ey, desc: St
 }
 # The route's name (Str).
 #must_use
+#inline
 fn rt_name(p) { return load64(p+ROUTE_NAME); }
 # Regions it crosses, as a `;`-list (Str); matched by substring in routes_by_region.
 #must_use
+#inline
 fn rt_regions(p) { return load64(p+ROUTE_REGIONS); }
 # Route type, one of the ROUTE_* values.
 #must_use
+#inline
 fn rt_type(p) { return load64(p+ROUTE_TYPE); }
 # Civilizations that used it, as a free-text `;`-list (Str).
 #must_use
+#inline
 fn rt_civs(p) { return load64(p+ROUTE_CIVS); }
 # Commodities carried, as a `;`-list (Str).
 #must_use
+#inline
 fn rt_comm(p) { return load64(p+ROUTE_COMM); }
 # First year of use: negative is BCE, no year zero.
 #must_use
+#inline
 fn rt_start(p) { return load64(p+ROUTE_START); }
 # Last year of use, inclusive; ERA_ONGOING for a route still in use.
 #must_use
+#inline
 fn rt_end(p) { return load64(p+ROUTE_END); }
 # One-line description (Str).
 #must_use
+#inline
 fn rt_desc(p) { return load64(p+ROUTE_DESC); }
 
 # Build the trade-route table (15 rows). Called once by the lazy initializer.
@@ -71,7 +87,11 @@ fn build_routes() {
 # All 15 trade routes in table order; built on first call. Shared: do not modify the vec.
 #must_use
 fn all_routes() {
-    if (route_init_done == 0) { route_vec = build_routes(); route_init_done = 1; }
+    if (route_init_done == 0) {
+        route_vec = _itihas_keep(build_routes(), &_route_keep, _ROUTE_KEEP_WORDS * 8,
+          ROUTE_SIZE, _ROUTE_KEEP_STRS);
+        route_init_done = 1;
+    }
     return route_vec;
 }
 # Number of trade routes (15).

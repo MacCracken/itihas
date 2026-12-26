@@ -1,6 +1,6 @@
 # itihas-mcp.tcyr — MCP surface tests (src/mcp.cyr).
 #
-# NOT part of `cyrius tests`, which sweeps tests/ only: this file needs bote in
+# NOT part of `cyrius test`, which sweeps tests/ only: this file needs bote in
 # scope, and bote is behind the optional `mcp` feature so the default build
 # carries no bote code (2.8 MB with it, measured in 2.5.0). Run it with:
 #
@@ -179,4 +179,4 @@ fn main() {
 }
 
 var rc = main();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

@@ -7,6 +7,145 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.7.1] - 2026-12-24
+
+The move from cyrius 6.7.18 to 6.7.24, and what the new toolchain broke or made
+possible. No public function is added, removed or renamed. Numbers below compare
+2.7.0 built with cyrius 6.7.18 to 2.7.1 built with 6.7.24.
+
+| Measure | 2.7.0 | 2.7.1 |
+|---|---|---|
+| Unit assertions | 525 | 607 |
+| MCP assertions | 65 | 65 |
+| `CYRIUS_DCE=1` binary | 536,808 B | 137,736 B |
+| Binary without DCE | 1,339,624 B | 714,000 B |
+
+### Changed
+
+- **toolchain** — cyrius 6.7.18 → 6.7.24, and bote 3.8.9 → 3.9.0 behind the
+  optional `mcp` feature.
+- **`dist/itihas.cyr` needs cyrius 6.7.19 or later.** The 2.7.0 bundle also built on
+  6.7.18; this one stops there at `undefined variable 'JTAG_UINT'`. The repairs below
+  use names that the stdlib has had since 6.7.19. A consumer pinned at 6.7.18 has to
+  move its pin together with the tag.
+- **`hoosh_post` and `llm_answer` work on Windows and agnos.** The request went
+  out through raw `SYS_SOCKET` and `SYS_CONNECT` syscalls, which exist only on
+  Linux and macOS, so `cyrius build --win` and `--agnos` failed on the library's
+  own smoke test. Every socket operation now goes through `lib/net.cyr`. A question
+  was put to a local server and answered by the Windows build under wine, the agnos
+  build under mirshi and the aarch64 build under qemu; none of the three has run on
+  its own kernel or hardware. The suite passes on all three: 607 assertions on
+  aarch64, and 592 on Windows and agnos, where the cases that need a child process
+  are left out.
+- **field accessors are `#inline`**, all 82 of them. `era`'s queries call the
+  public `era_start` and `era_end` again; they had used the generated
+  `Era_<field>` accessors since 2.5.1 because the wrapper was a second call.
+- **dist** — the bundle's `# Requires` block and `dist/itihas.deps` name the same
+  12 leaves in a new order.
+- **CI** — the workflows download the installer and then run it, instead of piping
+  `curl` into `sh`, where a failed download is an empty script that succeeds. A new
+  step builds the smoke test for aarch64, agnos and Windows. The smoke and test steps
+  keep the exit status that a pipe to `tee` used to drop, and the check that the
+  committed bundle is current covers `dist/itihas.deps` too.
+- **tests** — both suites end in `SYS_EXIT`. The literal 60 they used is another
+  call on agnos.
+
+### Fixed
+
+- **A table could be read from memory that no longer held it.** `all_eras()` and
+  the other nine tables, the four year-sorted views and the three JSON decoders'
+  key lists are built on first use and held in globals, but their memory came from
+  the heap. A program that called `alloc_reset()` and then queried again crashed.
+  cyrius 6.7.19 made that easier to reach: `alloc_push()` sends every allocation to
+  an allocator of the caller's, so a first query made inside such a scope left the
+  tables in memory the caller then reused. They are now copied into static arrays,
+  50,424 bytes of zero-initialized memory, which neither can reach. Building the
+  tables still takes the heap or scope memory it always took, once: 54,352 bytes for
+  all of them. A table that a caller pushes a record of its own onto is the exception:
+  its list of records, and a sorted view made after the push, are on the heap, as in
+  2.7.0.
+- **serial — integers from 2^63 to 2^64 - 1 are described as integers.** The JSON
+  reader in cyrius 6.7.24 reads them, where the one in 6.7.18 refused the document,
+  and the decoders took the new kind of number for `null`. They now give
+  serde_json's messages: ``invalid value: integer `9223372036854775808`, expected
+  i32``, and `invalid type: integer ...` where a string or an object is expected.
+- **serial — a floating-point number in a message is written as serde_json writes
+  it.** A year of `1e16` gives ``invalid type: floating point `1e+16`, expected i32``,
+  and one of `0.000001` gives `1e-6`. 2.7.0 wrote `10000000000000000.0` and
+  `0.000001`, and for some numbers more digits than it takes to read them back. The
+  messages were compared with those of serde_json 1.0.157, built with its
+  `float_roundtrip` feature, on over 6,300 numbers, each as a year, as a name and as the
+  whole document: they are the same but for the numbers past the range of an f64,
+  which both refuse in words of their own.
+
+### Behaviour that comes with the toolchain
+
+- A JSON document given to a decoder is `malformed JSON` when a string holds a raw
+  control byte or bytes that are not UTF-8, and when a number does not fit an f64
+  (`1e400`). 2.7.0 took the first two and called the third a type error.
+- `-0`, and an integer below -2^63 or above 2^64 - 1, is a floating-point number, as in
+  serde_json: ``invalid type: floating point `-0.0`, expected i32``. 2.7.0 read
+  `-0` as year 0 and refused the other two as malformed.
+- `parse_tool_call` returns 0 for four kinds of broken JSON object, where 2.7.0 answered
+  from what it could still read:
+  - one that is cut short: `{"event": "Black Death"` or `{"year": 1200, `;
+  - one with a member that is not a key, a colon and one value: `{"year": 12 34}`,
+    `{"year": 1,200}` (the year 1 to 2.7.0), `{"year": 1200, "b"}`;
+  - one with nested brackets that do not match, or that go more than 128 levels deep,
+    counting the object's own;
+  - one with a raw control byte, or bytes that are not UTF-8, in any string, one the tool
+    does not use included.
+
+  Other slips are passed over, as in 2.7.0: a doubled or trailing comma, a missing one
+  where a space still separates the members, text before or after the object, and a value
+  such as `nul` in a member the tool does not use. `llm_answer`, for its era lookup too,
+  answers a refused call from the reply's own text, or returns 0 when there is none.
+
+### Performance
+
+Each row is the fastest of 12 runs of the benchmark suite on one machine, which was busy
+with other work, with the builds taking turns. No row is slower. The 26 that search,
+write or decode run 18% to 56% faster than in 2.7.0; the other ten only fetch a table,
+in 5 ns before and 3 now, which is about what the clock can tell apart.
+
+| Benchmark | 2.7.0, cyrius 6.7.18 | 2.7.0 source, cyrius 6.7.24 | 2.7.1, cyrius 6.7.24 |
+|---|---|---|---|
+| `eras_containing_500bce` | 194 ns | 128 ns | 134 ns |
+| `civs_by_region_mediterranean` | 1,762 ns | 1,282 ns | 1,213 ns |
+| `events_at_year_476` | 949 ns | 603 ns | 426 ns |
+| `influence_score_egypt_hittite` | 1,044 ns | 677 ns | 593 ns |
+| `json_array_events` | 330.6 us | 143.2 us | 157.3 us |
+| `json_decode_events` | 60.8 us | 40.7 us | 44.2 us |
+
+- Most of it is the compiler, as the middle column shows. The last two columns part on
+  the JSON rows, but not when those rows run alone: in twenty runs of them,
+  `json_array_events` took 173.0 and 170.0 us, and `json_decode_events` 49.8 and 49.9.
+- `#inline` shows where a query reads fields through accessors. In the same runs as the
+  table, the 2.7.1 source without it took 168 ns on `eras_containing_500bce`, 609 on
+  `events_at_year_476` and 358 on `figures_by_domain_scientist`; with it, 134, 426
+  and 308.
+- `bench-history.csv` records the calmest of those 12 runs, in which no row is above
+  the run recorded for 2.7.0. Twenty other runs, made while the machine was busier,
+  are not recorded; some had rows up to 127% above it.
+
+### Documentation
+
+- README, the architecture overview and the roadmap no longer count ~340 KB of
+  Unicode tables: bayan stopped including them, and the roadmap items for them, for
+  `hoosh_post` and for inlining are closed. The structural arc moves up one
+  number and starts at 2.7.2.
+- The roadmap put the size of the data's strings at ~300 KB. They take 38 KB of the
+  DCE binary. It also counted 72 of 223 civilization names without a record of their
+  own; the usage guide's 97 of 256 is right.
+- The usage guide lists where a decoder's message or check differs from serde_json's.
+  It also says when a range query finds a record pushed onto a table, and which memory
+  the table then depends on.
+- SECURITY.md named 0.1.x as the supported version, 297 entities, and a library
+  without network I/O. It now describes the 2.x line, the 338 entities and the
+  loopback request `hoosh_post` makes.
+- CLAUDE.md and CONTRIBUTING.md say GPL-3.0-only, as LICENSE, the manifest and
+  README do.
+
 ## [2.7.0] - 2026-11-20
 
 ### Added

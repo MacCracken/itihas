@@ -7,6 +7,13 @@ enum EvtOff { EVT_NAME=0; EVT_YEAR=8; EVT_ERA=16; EVT_CAT=24; EVT_DESC=32; EVT_C
 var evt_vec = 0;
 var evt_init_done = 0;
 
+# Where the finished table is kept (util.cyr): a vec of 105 records of 7 fields,
+# 4 of them Strs, named by the mask.
+const _EVT_KEEP_WORDS = 3 + 105 * (1 + 7 + 4 * 2);
+const _EVT_KEEP_STRS = (
+  (1 << (EVT_NAME / 8)) | (1 << (EVT_ERA / 8)) | (1 << (EVT_DESC / 8)) | (1 << (EVT_CIVS / 8)));
+var _evt_keep[_EVT_KEEP_WORDS];
+
 #must_use
 # `civs` is a FREE-TEXT `;`-list, not keys into all_civilizations().
 fn evt_new(name: Str, year, era: Str, cat, desc: Str, civs: Str, sig) {
@@ -17,24 +24,31 @@ fn evt_new(name: Str, year, era: Str, cat, desc: Str, civs: Str, sig) {
 }
 # The event's name (Str).
 #must_use
+#inline
 fn evt_name(p) { return load64(p+EVT_NAME); }
 # The year it happened: negative is BCE, no year zero.
 #must_use
+#inline
 fn evt_year(p) { return load64(p+EVT_YEAR); }
 # The era it belongs to, by era name (Str); era_by_name resolves it.
 #must_use
+#inline
 fn evt_era(p) { return load64(p+EVT_ERA); }
 # Category, one of the CAT_* values.
 #must_use
+#inline
 fn evt_cat(p) { return load64(p+EVT_CAT); }
 # One-line description (Str).
 #must_use
+#inline
 fn evt_desc(p) { return load64(p+EVT_DESC); }
 # Civilizations involved, as a free-text `;`-list (Str); may be empty.
 #must_use
+#inline
 fn evt_civs(p) { return load64(p+EVT_CIVS); }
 # Significance, one of the SIG_* values.
 #must_use
+#inline
 fn evt_sig(p) { return load64(p+EVT_SIG); }
 
 # Build the event table (105 rows). Called once by the lazy initializer.
@@ -152,12 +166,19 @@ fn build_events() {
 # All 105 events in table order; built on first call. Shared: do not modify the vec.
 #must_use
 fn all_events() {
-    if (evt_init_done == 0) { evt_vec = build_events(); evt_init_done = 1; }
+    if (evt_init_done == 0) {
+        evt_vec = _itihas_keep(build_events(), &_evt_keep, _EVT_KEEP_WORDS * 8,
+          EVT_SIZE, _EVT_KEEP_STRS);
+        evt_init_done = 1;
+    }
     return evt_vec;
 }
 
 var evt_year_vec = 0;
-var evt_year_done = 0;
+
+# Where the sorted view is kept (util.cyr): a vec of 105 records.
+const _EVT_YEAR_KEEP_WORDS = 3 + 105;
+var _evt_year_keep[_EVT_YEAR_KEEP_WORDS];
 
 # Every event in ascending year order, built once.
 #
@@ -173,14 +194,9 @@ var evt_year_done = 0;
 # first and the sort second.
 #must_use
 fn all_events_by_year() {
-    if (evt_year_done == 0) {
-        var src = all_events();
-        var out = vec_new();
-        var n = vec_len(src);
-        for (var i = 0; i < n; i = i + 1) { vec_push(out, vec_get(src, i)); }
-        vec_sort(out, &_cmp_evt_year);
-        evt_year_vec = out;
-        evt_year_done = 1;
+    if (evt_year_vec == 0) {
+        return _itihas_sorted_view(&evt_year_vec, all_events(), &_cmp_evt_year,
+          &_evt_year_keep, _EVT_YEAR_KEEP_WORDS * 8);
     }
     return evt_year_vec;
 }

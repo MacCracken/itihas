@@ -4,7 +4,7 @@ version = "${file:VERSION}"
 description = "Itihas — structured world history: civilizations, eras, events, figures, campaigns, sites, trade routes, calendars"
 license = "GPL-3.0-only"
 language = "cyrius"
-cyrius = "6.7.18"
+cyrius = "6.7.24"
 repository = "https://github.com/MacCracken/itihas"
 
 [build]
@@ -35,8 +35,8 @@ modules = [
 ]
 
 [deps]
-# net + http: hoosh ships a self-contained HTTP client (raw syscalls + net's
-# sockaddr_in) for independent use — load-bearing, do not remove.
+# net + http: hoosh ships a self-contained HTTP client (net's sock_* functions,
+# which cover every target) for independent use — load-bearing, do not remove.
 # tagged: needed transitively (sakshi + net use Result).
 # bayan: the data-format stdlib carve (cyrius 6.1.25) moved json/toml/csv/base64/
 # bigint out of the stdlib into the bayan sibling, folded back as lib/bayan.cyr.
@@ -44,16 +44,14 @@ modules = [
 # bayan_json_get_by_cstr directly (2.6.1: the bare json_get alias is deprecated,
 # and the bare-name block is marked for removal). Replaces the former standalone
 # "json" dep, which no longer exists. result + io are bayan's internal prereqs.
-# Since cyrius 6.7.13, lib/bayan.cyr also includes lib/unicode/* and lib/math.cyr,
-# whose tables cost ~340 KB of .rodata; there is no narrower bayan profile.
 stdlib = ["string", "fmt", "alloc", "vec", "str", "syscalls", "assert", "tagged", "result", "io", "fnptr", "bench", "net", "http", "bayan", "sakshi"]
 
 # bote — MCP tool definitions, registry and dispatcher, for src/mcp.cyr.
 #
 # OPTIONAL and feature-gated. cyrius resolves `[features]` from the ROOT
-# manifest only (v6.3.1 lever 2), so this repo's own builds and tests activate
-# it via `[features] default` below, while a DOWNSTREAM build that does not name
-# `bote` skips the dep entirely — no clone, no module copy.
+# manifest only (v6.3.1 lever 2), so this repo's own MCP build and tests name
+# `--features mcp`, while a DOWNSTREAM build that does not name `bote` skips the
+# dep entirely — no clone, no module copy.
 #
 # That gate is the whole point. itihas is included by seven consumers, and
 # ai-hwaccel 2.3.19 showed what happens when a library decides its consumers'
@@ -64,7 +62,7 @@ stdlib = ["string", "fmt", "alloc", "vec", "str", "syscalls", "assert", "tagged"
 [deps.bote]
 optional = true
 git = "https://github.com/MacCracken/bote.git"
-tag = "3.8.9"
+tag = "3.9.0"
 modules = ["dist/bote.cyr"]
 
 # `mcp` activates the optional bote dep. It is deliberately NOT in `default`:
@@ -73,7 +71,7 @@ modules = ["dist/bote.cyr"]
 # `build/itihas` — a binary that never calls a single bote function (696 KB ->
 # 2.8 MB at the time). Build and test the MCP surface with the feature named explicitly:
 #
-#     cyrius build --features mcp tests/itihas-mcp.tcyr build/itihas_mcp
+#     cyrius build --features mcp tests-mcp/itihas-mcp.tcyr build/itihas_mcp
 #
 # Downstream builds are unaffected either way, since cyrius resolves
 # `[features]` from the root manifest only.

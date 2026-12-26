@@ -5,6 +5,14 @@ enum CivOff { CIV_NAME=0; CIV_REGION=8; CIV_PEAK=16; CIV_FOUND=24; CIV_END=32; C
 var civ_vec = 0;
 var civ_init_done = 0;
 
+# Where the finished table is kept (util.cyr): a vec of 53 records of 8 fields,
+# 6 of them Strs, named by the mask.
+const _CIV_KEEP_WORDS = 3 + 53 * (1 + 8 + 6 * 2);
+const _CIV_KEEP_STRS = (
+  (1 << (CIV_NAME / 8)) | (1 << (CIV_REGION / 8)) | (1 << (CIV_PEAK / 8)) |
+  (1 << (CIV_TRAITS / 8)) | (1 << (CIV_SCRIPT / 8)) | (1 << (CIV_LANG / 8)));
+var _civ_keep[_CIV_KEEP_WORDS];
+
 # Allocate a civilization record. Normally only build_civs calls this.
 #must_use
 fn civ_new(name: Str, region: Str, peak: Str, fy, ey, traits: Str, script: Str, lang: Str) {
@@ -16,27 +24,35 @@ fn civ_new(name: Str, region: Str, peak: Str, fy, ey, traits: Str, script: Str, 
 }
 # The civilization's name (Str).
 #must_use
+#inline
 fn civ_name(p) { return load64(p+CIV_NAME); }
 # Its region, comma-joined and coarse (Str); matched by substring in civs_by_region.
 #must_use
+#inline
 fn civ_region(p) { return load64(p+CIV_REGION); }
 # The era of its peak, by era name (Str).
 #must_use
+#inline
 fn civ_peak(p) { return load64(p+CIV_PEAK); }
 # Founding year: negative is BCE, no year zero.
 #must_use
+#inline
 fn civ_found(p) { return load64(p+CIV_FOUND); }
 # End year, inclusive; ERA_ONGOING for a civilization that has not ended.
 #must_use
+#inline
 fn civ_end(p) { return load64(p+CIV_END); }
 # Characteristic traits as a `;`-list (Str).
 #must_use
+#inline
 fn civ_traits(p) { return load64(p+CIV_TRAITS); }
 # Writing system (Str).
 #must_use
+#inline
 fn civ_script(p) { return load64(p+CIV_SCRIPT); }
 # ISO 639 language code, or empty when there is none (Str).
 #must_use
+#inline
 fn civ_lang(p) { return load64(p+CIV_LANG); }
 
 # Build the civilization table (53 rows). Called once by the lazy initializer.
@@ -102,12 +118,19 @@ fn build_civs() {
 # All 53 civilizations in table order; built on first call. Shared: do not modify the vec.
 #must_use
 fn all_civilizations() {
-    if (civ_init_done == 0) { civ_vec = build_civs(); civ_init_done = 1; }
+    if (civ_init_done == 0) {
+        civ_vec = _itihas_keep(build_civs(), &_civ_keep, _CIV_KEEP_WORDS * 8,
+          CIV_SIZE, _CIV_KEEP_STRS);
+        civ_init_done = 1;
+    }
     return civ_vec;
 }
 
 var civ_found_vec = 0;
-var civ_found_done = 0;
+
+# Where the sorted view is kept (util.cyr): a vec of 53 records.
+const _CIV_FOUND_KEEP_WORDS = 3 + 53;
+var _civ_found_keep[_CIV_FOUND_KEEP_WORDS];
 
 # The table in ascending start-year order, built once. See all_events_by_year
 # in event.cyr for the rationale; the ordering is a property of the immutable
@@ -118,14 +141,9 @@ var civ_found_done = 0;
 # filter-then-stable-sort exactly.
 #must_use
 fn all_civs_by_founded() {
-    if (civ_found_done == 0) {
-        var src = all_civilizations();
-        var out = vec_new();
-        var n = vec_len(src);
-        for (var i = 0; i < n; i = i + 1) { vec_push(out, vec_get(src, i)); }
-        vec_sort(out, &_cmp_civ_found);
-        civ_found_vec = out;
-        civ_found_done = 1;
+    if (civ_found_vec == 0) {
+        return _itihas_sorted_view(&civ_found_vec, all_civilizations(), &_cmp_civ_found,
+          &_civ_found_keep, _CIV_FOUND_KEEP_WORDS * 8);
     }
     return civ_found_vec;
 }

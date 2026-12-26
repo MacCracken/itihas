@@ -77,10 +77,12 @@ fn _json_array(v, into_fn) {
 #   duplicate field `name`
 #   invalid type: sequence, expected struct Era
 # serde_json appends " at line L column C"; bayan's tree keeps no positions, so
-# the messages stop before it.
+# the messages stop before it. A string inside a message is quoted as JSON quotes
+# it, where Rust writes a control or other unprintable character as \u{1}.
 #
 # The checks are the ones serde's derive made on the Rust 1.x types:
-#   - the input must be an object; unknown keys are ignored;
+#   - the input must be an object (the derive also read an array of the fields in
+#     order, which no writer here makes); unknown keys are ignored;
 #   - every field is required, and a repeated field is refused (bayan's parser
 #     already refuses a repeated key in text, so this catches a tree built in
 #     code with bayan_json_v_obj_set);
@@ -100,6 +102,16 @@ fn _json_array(v, into_fn) {
 # Err(ItihasErr{ITIHAS_ERR_DESERIALIZE, msg}).
 fn _json_de_fail(msg: Str) { return itihas_fail(ITIHAS_ERR_DESERIALIZE, msg); }
 
+# Append "integer `N`" for the JSON integer `v`. One in 2^63 .. 2^64 - 1 has a tag
+# of its own in bayan's tree and is written unsigned, as serde's
+# Unexpected::Unsigned is.
+fn _json_de_integer_into(sb, v) {
+    str_builder_add_cstr(sb, "integer `");
+    if (bayan_json_v_is_uint(v)) { str_builder_add(sb, bayan_json_v_build(v)); }
+    else { str_builder_add_int(sb, bayan_json_v_int(v)); }
+    return str_builder_add_cstr(sb, "`");
+}
+
 # Append serde's description of the unexpected JSON value `v`: null, boolean
 # `true`, integer `5`, floating point `1.5`, string "x", sequence, map. A
 # missing node (v == 0) reads as null.
@@ -109,15 +121,12 @@ fn _json_de_unexpected_into(sb, v) {
         if (bayan_json_v_bool(v) != 0) { return str_builder_add_cstr(sb, "boolean `true`"); }
         return str_builder_add_cstr(sb, "boolean `false`");
     }
-    if (t == JTAG_INT) {
-        str_builder_add_cstr(sb, "integer `");
-        str_builder_add_int(sb, bayan_json_v_int(v));
-        return str_builder_add_cstr(sb, "`");
-    }
+    if (t == JTAG_INT || t == JTAG_UINT) { return _json_de_integer_into(sb, v); }
     if (t == JTAG_FLOAT) {
-        # bayan_f64_to_json writes 5.0 as "5.0", as serde's Unexpected::Float does.
-        var fb[48];
-        var flen = bayan_f64_to_json(bayan_json_v_float(v), &fb);
+        # serde_json's own text for an f64: 5.0, 1e-6, 1.8446744073709552e+19. It takes
+        # up to 32 bytes.
+        var fb[32];
+        var flen = bayan_f64_to_json_serde(bayan_json_v_float(v), &fb);
         str_builder_add_cstr(sb, "floating point `");
         str_builder_add(sb, str_new(&fb, flen));
         return str_builder_add_cstr(sb, "`");
@@ -164,7 +173,8 @@ fn _json_de_str(v) {
 # is "invalid type"; an integer outside the range is "invalid value". `count` picks
 # the expected text: 0 for a year ("i32"), else the enum's variant count
 # ("variant index 0 <= i < count", serde_derive's wording for a variant index).
-# bayan refuses an integer that overflows i64 at parse time, so `n` is exact.
+# An integer past i64 (JTAG_UINT) is outside every range here, and one past u64 is
+# a float to bayan, as it is to serde_json.
 #must_use
 fn _json_de_int(v, lo, hi, count) {
     if (bayan_json_v_is_int(v) == 1) {
@@ -172,10 +182,9 @@ fn _json_de_int(v, lo, hi, count) {
         if (n >= lo && n <= hi) { return Ok(n); }
     }
     var sb = str_builder_new();
-    if (bayan_json_v_is_int(v) == 1) {
-        str_builder_add_cstr(sb, "invalid value: integer `");
-        str_builder_add_int(sb, bayan_json_v_int(v));
-        str_builder_add_cstr(sb, "`");
+    if (bayan_json_v_is_int(v) == 1 || bayan_json_v_is_uint(v)) {
+        str_builder_add_cstr(sb, "invalid value: ");
+        _json_de_integer_into(sb, v);
     } else {
         str_builder_add_cstr(sb, "invalid type: ");
         _json_de_unexpected_into(sb, v);
@@ -198,9 +207,10 @@ fn _json_de_i32(v) { return _json_de_int(v, 0 - 2147483648, 2147483647, 0); }
 fn _json_de_code(v, count) { return _json_de_int(v, 0, count - 1, count); }
 
 # The field names in `list` (a C string of space-separated names) as a vec of
-# Strs, in declaration order. Each Str borrows the literal's bytes.
+# Strs, in declaration order. Each Str borrows the literal's bytes. Kept in the
+# `words` words at `store` (util.cyr, "Storage for what the library keeps").
 #must_use
-fn _json_de_keys(list) {
+fn _json_de_keys(list, store, words) {
     var v = vec_new();
     var n = strlen(list);
     var i = 0;
@@ -210,7 +220,8 @@ fn _json_de_keys(list) {
         vec_push(v, str_new(list + i, j - i));
         i = j + 1;
     }
-    return v;
+    # A Str is itself a record: its characters, then its length.
+    return _itihas_keep(v, store, words * 8, 16, 0);
 }
 
 # Index of object key `k` (a Str) in `keys`, or -1 for a key the record does not
@@ -296,6 +307,8 @@ fn era_to_json(p) {
 
 # era_to_json_into's keys, in the order it writes them. Built on first decode.
 var _era_json_keys = 0;
+const _ERA_JSON_WORDS = 3 + 7 * (1 + 2);
+var _era_json_keep[_ERA_JSON_WORDS];
 
 # Decode an era from bayan value-tree node `v`: Ok(era), a new record from
 # era_new, or Err(ItihasErr) with serde's message. Reads what era_to_json_into
@@ -304,7 +317,8 @@ var _era_json_keys = 0;
 fn era_from_json(v) {
     var obj = _json_de_struct(v, "Era")?;
     if (_era_json_keys == 0) {
-        _era_json_keys = _json_de_keys("name start_year end_year region description category scope");
+        _era_json_keys = _json_de_keys("name start_year end_year region description category scope",
+            &_era_json_keep, _ERA_JSON_WORDS);
     }
     var name = 0; var sy = 0; var ey = 0; var region = 0; var desc = 0; var cat = 0; var scope = 0;
     var seen = 0;
@@ -364,6 +378,8 @@ fn civ_to_json(p) {
 
 # civ_to_json_into's keys, in the order it writes them. Built on first decode.
 var _civ_json_keys = 0;
+const _CIV_JSON_WORDS = 3 + 8 * (1 + 2);
+var _civ_json_keep[_CIV_JSON_WORDS];
 
 # Decode a civilization from bayan value-tree node `v`: Ok(civilization), a new
 # record from civ_new, or Err(ItihasErr) with serde's message. Reads what
@@ -373,7 +389,8 @@ var _civ_json_keys = 0;
 fn civ_from_json(v) {
     var obj = _json_de_struct(v, "Civilization")?;
     if (_civ_json_keys == 0) {
-        _civ_json_keys = _json_de_keys("name region peak_era founded ended traits script language");
+        _civ_json_keys = _json_de_keys("name region peak_era founded ended traits script language",
+            &_civ_json_keep, _CIV_JSON_WORDS);
     }
     var name = 0; var region = 0; var peak = 0; var fy = 0; var ey = 0;
     var traits = 0; var script = 0; var lang = 0;
@@ -434,6 +451,8 @@ fn event_to_json(p) {
 
 # event_to_json_into's keys, in the order it writes them. Built on first decode.
 var _evt_json_keys = 0;
+const _EVT_JSON_WORDS = 3 + 7 * (1 + 2);
+var _evt_json_keep[_EVT_JSON_WORDS];
 
 # Decode an event from bayan value-tree node `v`: Ok(event), a new record from
 # evt_new, or Err(ItihasErr) with serde's message. Reads what event_to_json_into
@@ -443,7 +462,8 @@ var _evt_json_keys = 0;
 fn event_from_json(v) {
     var obj = _json_de_struct(v, "Event")?;
     if (_evt_json_keys == 0) {
-        _evt_json_keys = _json_de_keys("name year era category description civilizations significance");
+        _evt_json_keys = _json_de_keys("name year era category description civilizations significance",
+            &_evt_json_keep, _EVT_JSON_WORDS);
     }
     var name = 0; var year = 0; var era = 0; var cat = 0; var desc = 0; var civs = 0; var sig = 0;
     var seen = 0;

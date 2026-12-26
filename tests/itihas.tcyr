@@ -3,9 +3,12 @@
 # Covers module counts, lookups, filters, cross-module integration,
 # case-insensitive lookups, chronological sort, JSON serialization and the
 # *_from_json decoders (round trips and every error message), the hoosh
-# data-answer and wire-parsing paths, the 2.4.2 and 2.6.2 hardening
-# regressions, the cross-table date rule, and one assertion per public
-# accessor and constructor.
+# data-answer and wire-parsing paths, hoosh_post against a server in a child
+# process, the 2.4.2 and 2.6.2 hardening regressions, the cross-table date rule,
+# and one assertion per public accessor and constructor.
+#
+# Every table is built inside an alloc_push() scope that is gone, on a heap that
+# has been reset, before the first assertion about it runs: see "Kept tables".
 # Ported from the legacy inline harness that used to live in src/main.cyr.
 
 # Stdlib auto-included via cyrius.cyml
@@ -316,6 +319,7 @@ fn test_decode() {
     _de_is(de, "null", "invalid type: null, expected struct Era", "null is not an Era");
     _de_is(dc, "5", "invalid type: integer `5`, expected struct Civilization", "an integer is not a Civilization");   #skip-lint
     _de_is(dv, "true", "invalid type: boolean `true`, expected struct Event", "a boolean is not an Event");   #skip-lint
+    _de_is(de, "9223372036854775808", "invalid type: integer `9223372036854775808`, expected struct Era", "2^63 is not an Era");   #skip-lint
     _de_is(dv, "2.5", "invalid type: floating point `2.5`, expected struct Event", "a float is not an Event");   #skip-lint
 
     # Missing fields, first in declaration order.
@@ -340,6 +344,19 @@ fn test_decode() {
     _de_is(dc, "{\"name\": \"X\", \"region\": \"R\", \"peak_era\": \"P\", \"founded\": 1, \"ended\": 1.5}",   #skip-lint
       "invalid type: floating point `1.5`, expected i32", "a fractional civilization year");
     _de_is(dv, "{\"year\": 9223372036854775807}", "invalid value: integer `9223372036854775807`, expected i32", "i64 max is not a year");   #skip-lint
+    # Past i64 bayan has a tag for u64 integers, and past u64 it reads a float, as
+    # serde_json does. The messages from here to "0.000001" are serde_json 1.0.157's.
+    _de_is(de, "{\"start_year\": 9223372036854775808}", "invalid value: integer `9223372036854775808`, expected i32", "2^63 is an integer, and no year");   #skip-lint
+    _de_is(dc, "{\"founded\": 18446744073709551615}", "invalid value: integer `18446744073709551615`, expected i32", "u64 max is written unsigned");   #skip-lint
+    _de_is(dv, "{\"year\": 18446744073709551616}", "invalid type: floating point `1.8446744073709552e+19`, expected i32", "2^64 is a float");   #skip-lint
+    _de_is(de, "{\"end_year\": -9223372036854775808}", "invalid value: integer `-9223372036854775808`, expected i32", "i64 min is not a year");   #skip-lint
+    _de_is(de, "{\"end_year\": -9223372036854775809}", "invalid type: floating point `-9.223372036854776e+18`, expected i32", "one below i64 min is a float");   #skip-lint
+    _de_is(de, "{\"start_year\": -0}", "invalid type: floating point `-0.0`, expected i32", "-0 is a float, as serde_json reads it");   #skip-lint
+    # serde_json writes an exponent from 1e16 up and below 1e-5, and neither inside.
+    _de_is(de, "{\"start_year\": 1e15}", "invalid type: floating point `1000000000000000.0`, expected i32", "1e15 is written out");   #skip-lint
+    _de_is(de, "{\"start_year\": 1e16}", "invalid type: floating point `1e+16`, expected i32", "1e16 takes an exponent");   #skip-lint
+    _de_is(dc, "{\"founded\": 0.00001}", "invalid type: floating point `0.00001`, expected i32", "0.00001 is written out");   #skip-lint
+    _de_is(dv, "{\"year\": 0.000001}", "invalid type: floating point `1e-6`, expected i32", "0.000001 takes an exponent");   #skip-lint
     _de_is(de, "{\"name\": \"X\", \"start_year\": -2147483648, \"end_year\": 2147483647, \"region\": \"R\", \"description\": \"D\", \"category\": 0, \"scope\": 0}",   #skip-lint
       "Ok", "both i32 bounds are years");
 
@@ -352,12 +369,14 @@ fn test_decode() {
     _de_is(de, "{\"scope\": -1}", "invalid value: integer `-1`, expected variant index 0 <= i < 2", "a negative scope");   #skip-lint
     _de_is(de, "{\"category\": \"Ancient\"}", "invalid type: string \"Ancient\", expected variant index 0 <= i < 6", "the Rust variant name is not a code");   #skip-lint
     _de_is(de, "{\"category\": 0.0}", "invalid type: floating point `0.0`, expected variant index 0 <= i < 6", "a float code");   #skip-lint
+    _de_is(de, "{\"category\": 18446744073709551615}", "invalid value: integer `18446744073709551615`, expected variant index 0 <= i < 6", "u64 max is not a code");   #skip-lint
     _de_is(dv, "{\"category\": 8}", "invalid value: integer `8`, expected variant index 0 <= i < 8", "event category 8");   #skip-lint
     _de_is(dv, "{\"significance\": 4}", "invalid value: integer `4`, expected variant index 0 <= i < 4", "event significance 4");   #skip-lint
     _de_is(dv, "{\"significance\": false}", "invalid type: boolean `false`, expected variant index 0 <= i < 4", "a boolean significance");   #skip-lint
 
     # Strings.
     _de_is(de, "{\"name\": 5}", "invalid type: integer `5`, expected a string", "an integer name");
+    _de_is(de, "{\"name\": 18446744073709551615}", "invalid type: integer `18446744073709551615`, expected a string", "u64 max as a name");   #skip-lint
     _de_is(de, "{\"name\": null}", "invalid type: null, expected a string", "a null name");
     _de_is(de, "{\"region\": true}", "invalid type: boolean `true`, expected a string", "a boolean region");   #skip-lint
     _de_is(de, "{\"description\": {}}", "invalid type: map, expected a string", "an object description");   #skip-lint
@@ -380,15 +399,343 @@ fn test_decode() {
     _de_is(de, "{} x", "malformed JSON: trailing content after JSON value at byte 3", "trailing content is refused");   #skip-lint
     ok(str_starts_with(_de_msg(de, "{\"name\": "), str_from("malformed JSON: ")), "truncated text is malformed");   #skip-lint
     ok(str_starts_with(_de_msg(dv, ""), str_from("malformed JSON: ")), "empty text is malformed");
+    _de_is(de, "{\"start_year\": 1e400}", "malformed JSON: number out of range at byte 15", "a number past f64 is malformed");   #skip-lint
+    ok(str_starts_with(_de_msg(de, "{\"name\": \"a\x01b\"}"), str_from("malformed JSON: control character in string")), "a raw control byte is malformed");   #skip-lint
+    ok(str_starts_with(_de_msg(de, "{\"name\": \"a\xffb\"}"), str_from("malformed JSON: invalid UTF-8 in string")), "a byte that is not UTF-8 is malformed");   #skip-lint
     var zt, zv = era_from_json_text(0);
     check(is_err_result(zt), 1, "a null Str is an Err, not a fault");
     return 0;
 }
 
+# ---------------------------------------------------------------
+# Kept tables
+# ---------------------------------------------------------------
+# FNV-1a over the `n` bytes at `d`, continuing from `h`.
+fn _sum_bytes(h, d, n) {
+    for (var i = 0; i < n; i = i + 1) { h = (h ^ load8(d + i)) * 1099511628211; }
+    return h;
+}
+
+# `h` continued over table `v`, written as JSON by `into_fn`.
+fn _sum_table(h, v, into_fn) {
+    var s = _json_array(v, into_fn);
+    return _sum_bytes(h, str_data(s), str_len(s));
+}
+
+# One number over what the library keeps between calls: every field of every
+# table and sorted view, and the decoders' key lists by way of a round trip.
+fn _sum_kept() {
+    var h = 0 - 3750763034362895579;
+    h = _sum_table(h, all_eras(), &era_to_json_into);
+    h = _sum_table(h, all_eras_by_start(), &era_to_json_into);
+    h = _sum_table(h, all_calendars(), &calendar_to_json_into);
+    h = _sum_table(h, all_civilizations(), &civ_to_json_into);
+    h = _sum_table(h, all_civs_by_founded(), &civ_to_json_into);
+    h = _sum_table(h, all_figures(), &figure_to_json_into);
+    h = _sum_table(h, all_events(), &event_to_json_into);
+    h = _sum_table(h, all_events_by_year(), &event_to_json_into);
+    h = _sum_table(h, all_causalities(), &causality_to_json_into);
+    h = _sum_table(h, all_interactions(), &interaction_to_json_into);
+    h = _sum_table(h, all_campaigns(), &campaign_to_json_into);
+    h = _sum_table(h, all_campaigns_by_start(), &campaign_to_json_into);
+    h = _sum_table(h, all_sites(), &site_to_json_into);
+    h = _sum_table(h, all_routes(), &route_to_json_into);
+    var good = _de_round_trips(all_eras(), &era_to_json, &era_from_json)
+    + _de_round_trips(all_civilizations(), &civ_to_json, &civ_from_json)
+    + _de_round_trips(all_events(), &event_to_json, &event_from_json);
+    return h * 31 + good;
+}
+
+# Every global the library keeps is filled for the first time inside a caller's
+# scope. The scope's memory and then the whole heap are taken back and written
+# over, and the tables still have to read the same. Runs before anything else
+# touches the library, so the rest of the suite reads tables made this way too.
+fn test_kept() {
+    println("--- kept tables ---");
+    var scope = arena_allocator_growable(4194304);
+    check(alloc_push(scope), 0, "a scope opens");
+    var first = _sum_kept();
+    ok(alloc_scope_used() > 0, "the tables were built in the scope");
+    check(alloc_pop(), 0, "the scope closes");
+    reset_via(scope);
+    var over = alloc_via(scope, 2097152);
+    memset(over, 65, 2097152);
+    check(_sum_kept(), first, "the tables outlive the scope they were built in");
+    alloc_reset();
+    over = alloc(2097152);
+    memset(over, 65, 2097152);
+    check(_sum_kept(), first, "the tables outlive alloc_reset()");
+    ok(str_eq(era_name(era_get(0)), str_from("Bronze Age")), "the first era is still the Bronze Age");
+    var b = vec_get(camp_battles(vec_get(all_campaigns(), 13)), 1);
+    ok(str_eq(bat_name(b), str_from("Battle of Tsushima")), "the last battle is still Tsushima");
+
+    # A second copy lands on the first and changes no byte of it.
+    var bytes = _sum_bytes(1, &_era_keep, _ERA_KEEP_WORDS * 8);
+    check(_itihas_keep(build_eras(), &_era_keep, _ERA_KEEP_WORDS * 8, ERA_SIZE, _ERA_KEEP_STRS), all_eras(),   #skip-lint
+      "a table is kept in one place");
+    check(_sum_bytes(1, &_era_keep, _ERA_KEEP_WORDS * 8), bytes, "keeping a table again changes nothing");
+
+    # A view that does not fit its array is not refused (see test_grown), so an array
+    # that is too small for the library's own rows has to show here.
+    check(all_eras_by_start(), &_era_start_keep, "the eras' sorted view is in its array");
+    check(all_civs_by_founded(), &_civ_found_keep, "the civilizations' is");
+    check(all_events_by_year(), &_evt_year_keep, "the events' is");
+    check(all_campaigns_by_start(), &_camp_start_keep, "the campaigns' is");
+    return 0;
+}
+
+fn _events_in(year) { return events_between(year, year); }
+fn _campaigns_in(year) { return campaigns_between(year, year); }
+
+# 1 when `query(year)` finds `row`, and nothing else.
+fn _finds_only(query, year, row) {
+    var found = fncall1(query, year);
+    if (vec_len(found) != 1) { return 0; }
+    return vec_get(found, 0) == row;
+}
+
+# A caller adds `row` to `table`, whose sorted view `view` keeps in the global at `held`.
+# `query` searches that view. A view that was made earlier does not have the row. With
+# none made yet, `query` has to find it: inside a scope, after that scope's memory was
+# written over, and again from the view then held. No built-in row is dated `year`, so
+# the added one is found alone. The table and the view are put back at the end: the push
+# moved the table's elements to the heap and changed no byte of the arrays.
+fn _grown_table(table, row, held, view, query, year) {
+    var elements = load64(table);
+    var kept_view = load64(held);
+    var n = vec_len(table);
+    vec_push(table, row);
+    zero(vec_len(fncall1(query, year)), "a view made earlier does not have an added row");
+    store64(held, 0);
+    var scope = arena_allocator_growable(65536);
+    alloc_push(scope);
+    ok(_finds_only(query, year, row), "an added row is found inside a scope");
+    check(vec_len(fncall0(view)), n + 1, "by way of a view of the whole table");
+    alloc_pop();
+    reset_via(scope);
+    memset(alloc_via(scope, 49152), 65, 49152);
+    ok(_finds_only(query, year, row), "and found when the scope's memory is gone");
+    check(fncall0(view), load64(held), "outside a scope the view is made once");
+    ok(_finds_only(query, year, row), "and answers the next query");
+    store64(table, elements);
+    store64(table + 8, n);
+    store64(table + 16, n);
+    store64(held, kept_view);
+    return 0;
+}
+
+# A row pushed onto each of the four tables that keep a sorted view, looked for with a
+# query that searches the view. The tables have to read the same afterwards.
+fn test_grown() {
+    println("--- a table with an added row ---");
+    var before = _sum_kept();
+    _grown_table(all_eras(), era_new("Test Era", 0 - 60001, 0 - 59999, "R", "D", ANCIENT, SCOPE_GLOBAL),
+      &era_start_vec, &all_eras_by_start, &eras_containing, 0 - 60000);
+    _grown_table(all_civilizations(), civ_new("Test Civ", "R", "E", 0 - 60001, 0 - 59999, "t", "l", "x"),
+      &civ_found_vec, &all_civs_by_founded, &civs_active_at, 0 - 60000);
+    _grown_table(all_events(), evt_new("Test Event", 0 - 60000, "E", CAT_WAR, "D", "", SIG_LOCAL),
+      &evt_year_vec, &all_events_by_year, &_events_in, 0 - 60000);
+    _grown_table(all_campaigns(), camp_new("Test Campaign", "R", 0 - 60001, 0 - 59999, "A", "B", "C", OUT_VICTORY, "D"),
+      &camp_start_vec, &all_campaigns_by_start, &_campaigns_in, 0 - 60000);
+    check(_sum_kept(), before, "the tables are as they were");
+    return 0;
+}
+
+#ifdef CYRIUS_TARGET_LINUX
+# ---------------------------------------------------------------
+# Cases that need a child process
+# ---------------------------------------------------------------
+# The exit status of child `pid`, or -1 when a signal ended it.
+fn _child_status(pid) {
+    var st[8];
+    store64(&st, 0);
+    if (sys_waitpid(pid, &st, 0) != pid) { return 0 - 2; }
+    if ((load32(&st) & 127) != 0) { return 0 - 1; }
+    return (load32(&st) >> 8) & 255;
+}
+
+# How a process ends when a table asks for `n` bytes of a 64-byte array: 0, or
+# the library's own abort.
+fn _keep_room_status(n) {
+    var pid = sys_fork();
+    if (pid == 0) {
+        sys_close(2);
+        var store[64];
+        var cur[16];
+        store64(&cur, &store);
+        store64(&cur + 8, &store + 64);
+        _itihas_keep_room(&cur, n);
+        syscall(SYS_EXIT, 0);
+    }
+    return _child_status(pid);
+}
+
+# The number of prlimit64: the stdlib reads a limit but does not set one.
+#ifdef CYRIUS_ARCH_AARCH64
+const _SYS_PRLIMIT64 = 261;
+#endif
+#ifndef CYRIUS_ARCH_AARCH64
+const _SYS_PRLIMIT64 = 302;
+#endif
+
+# How hoosh_post leaves a process that has no descriptor to spare: 0 when it
+# failed and all 64 the process may hold are still open. A failed tcp_socket()
+# hands back the errno, 24, where the descriptor would be.
+fn _no_socket_status() {
+    var pid = sys_fork();
+    if (pid == 0) {
+        var limit[16];
+        store64(&limit, 64);
+        store64(&limit + 8, 64);
+        if (syscall(_SYS_PRLIMIT64, 0, 7, &limit, 0) != 0) { syscall(SYS_EXIT, 2); }   # 7: RLIMIT_NOFILE
+        while (sys_dup(1) >= 0) { }
+        if (hoosh_post(1, str_from("{}")) != 0) { syscall(SYS_EXIT, 3); }
+        for (var fd = 0; fd < 64; fd = fd + 1) {
+            if (sys_fcntl(fd, F_GETFD, 0) < 0) { syscall(SYS_EXIT, 4); }
+        }
+        syscall(SYS_EXIT, 0);
+    }
+    return _child_status(pid);
+}
+
+# 1 when hoosh_post fails and logs `why`, which is how a caller tells the failures
+# apart. The log goes to stderr, so a pipe stands there for the call.
+fn _post_fails_with(port, body: Str, why) {
+    var ends[8];      # two i32: the reading end, the writing end
+    if (sys_pipe(&ends) < 0) { return 0 - 1; }
+    var err = sys_dup(2);
+    sys_dup2(load32(&ends + 4), 2);
+    var resp = hoosh_post(port, body);
+    sys_dup2(err, 2);
+    sys_close(err);
+    sys_close(load32(&ends + 4));
+    var log[4096];
+    var n = sys_read(load32(&ends), &log, 4096);
+    sys_close(load32(&ends));
+    if (resp != 0) { return 0; }
+    return _find_bytes(&log, n, 0, why) >= 0;
+}
+
+# What the server child does with its one connection.
+enum ServeMode { SERVE_ANSWER; SERVE_HANG_UP; SERVE_RESET; SERVE_FIN_RESET; }
+
+var _serve_pid = 0;
+
+# Serve one request from a child process on a free port of 127.0.0.1, and return
+# the port. SERVE_ANSWER reads the request, replies with `body` and waits for the
+# client to close; SERVE_HANG_UP declares one byte more than `body` and closes;
+# SERVE_RESET closes without reading the request, which resets the connection;
+# SERVE_FIN_RESET ends its own side first, and the client's next write then gets
+# EPIPE, the error that raises SIGPIPE. The child exits 0 when all of that went as
+# written and the request was whole.
+fn _serve_one(mode, body) {
+    var lt, ls = tcp_socket();
+    if (is_ok(lt) != 1) { return 0; }
+    var port = 20000 + sys_getpid() % 20000;
+    var tries = 0;
+    var bound = 0;
+    while (bound == 0 && tries < 500) {
+        var bt, be = sock_bind(ls, INADDR_LOOPBACK(), port);
+        bound = is_ok(bt);
+        if (bound == 0) { port = port + 1; tries = tries + 1; }
+    }
+    if (bound == 0) { return 0; }
+    sock_listen(ls, 1);
+    _serve_pid = sys_fork();
+    if (_serve_pid != 0) { sock_close(ls); return port; }
+
+    var at, c = sock_accept(ls);
+    if (is_ok(at) != 1) { syscall(SYS_EXIT, 2); }
+    sock_set_recv_timeout(c, 10, 0);
+    if (mode == SERVE_RESET || mode == SERVE_FIN_RESET) {
+        if (mode == SERVE_FIN_RESET) { sock_shutdown(c, 1); }
+        sleep_ms(200);
+        sock_close(c);
+        syscall(SYS_EXIT, 0);
+    }
+    var req = alloc(65536);
+    var total = 0;
+    var need = 1;
+    while (need > 0) {
+        var rt, n = sock_recv(c, req + total, 65536 - total);
+        if (is_ok(rt) != 1 || n == 0) { syscall(SYS_EXIT, 3); }
+        total = total + n;
+        var head = _http_head_end(req, total);
+        if (head >= 0) { need = head + _http_content_length(req, head) - total; }
+    }
+    if (memeq(req, "POST /v1/chat/completions HTTP/1.0\r\n", 36) != 1) { syscall(SYS_EXIT, 4); }
+    if (bayan_json_v_parse(str_new(req + _http_head_end(req, total), total - _http_head_end(req, total))) == 0) {
+        syscall(SYS_EXIT, 5);
+    }
+    var sb = str_builder_new();
+    str_builder_add_cstr(sb, "HTTP/1.1 200 OK\r\nContent-Length: ");
+    var short = 0;
+    if (mode == SERVE_HANG_UP) { short = 1; }
+    str_builder_add_int(sb, strlen(body) + short);
+    str_builder_add_cstr(sb, "\r\n\r\n");
+    str_builder_add_cstr(sb, body);
+    var resp = str_builder_build(sb);
+    if (sock_send_all(c, str_data(resp), str_len(resp)) < 0) { syscall(SYS_EXIT, 6); }
+    if (mode == SERVE_ANSWER) {
+        var et, e = sock_recv(c, req, 1);
+        if (is_ok(et) != 1 || e != 0) { syscall(SYS_EXIT, 7); }
+    }
+    sock_close(c);
+    syscall(SYS_EXIT, 0);
+    return 0;
+}
+
+# A table that outgrew its array, and hoosh_post without a socket, against a closed
+# port, and against a server that answers, hangs up or resets. The answered question
+# is put through llm_answer.
+fn test_child() {
+    println("--- a table that outgrew its storage ---");
+    check(_keep_room_status(64), 0, "a table that fills its array exactly fits");
+    check(_keep_room_status(65), 134, "one byte more aborts");
+
+    println("--- hoosh_post without a socket ---");
+    check(_no_socket_status(), 0, "a failed socket() is a failed post, and closes nothing of the caller's");
+    check(_post_fails_with(1, "{}", "connect() refused"), 1, "a refused connection is logged as one");
+
+    println("--- hoosh_post against a server ---");
+    # The whole exchange, from question to answer. The server keeps the connection
+    # open, so the reply has to be taken as complete from its Content-Length.
+    var port = _serve_one(SERVE_ANSWER, "{\"choices\":[{\"message\":{\"tool_calls\":[{\"function\":{\"name\":\"era_lookup\",\"arguments\":\"{\\\"name\\\": \\\"Bronze Age\\\"}\"}}]}}]}");   #skip-lint
+    ok(port, "a server listens");
+    var a = llm_answer(port, str_from("When was the Bronze Age?"), str_from("m"));
+    ok(a, "a served question is answered");
+    if (a != 0) {
+        check(resp_source(a), SRC_HYBRID, "from the data, by way of the tool call");
+        ok(str_eq(resp_content(a), str_from("Bronze Age (-3500 - -1100)")), "with the era and its years");
+    }
+    check(_child_status(_serve_pid), 0, "the request arrived whole and the socket was closed");
+
+    port = _serve_one(SERVE_HANG_UP, "{\"choices\":[]}");
+    check(hoosh_post(port, str_from("{}")), 0, "a body shorter than its Content-Length is refused");
+    check(_child_status(_serve_pid), 0, "that request arrived whole");
+
+    port = _serve_one(SERVE_RESET, 0);
+    check(hoosh_post(port, str_from("{}")), 0, "a reset while waiting for the answer is a failed post");
+    check(_child_status(_serve_pid), 0, "the server that reset it ran");
+
+    # The body does not fit the socket buffers, so the writes go on after the reset.
+    var big = alloc(16777216);
+    memset(big, 32, 16777216);
+    port = _serve_one(SERVE_FIN_RESET, 0);
+    check(_post_fails_with(port, str_new(big, 16777216), "short write sending"), 1,
+      "a peer that resets mid-body is a failed post, not SIGPIPE");
+    check(_child_status(_serve_pid), 0, "that server ran too");
+    return 0;
+}
+#endif
+
 # The suite, one section per module and per regression set; returns the failure count.
 fn main() {
     alloc_init();
     println("=== itihas test suite ===");
+
+    test_kept();
+    test_grown();
 
     # ---------------------------------------------------------------
     # Era struct layout — the #derive(accessors) Era struct must map
@@ -1357,10 +1704,33 @@ fn main() {
     itihas_log_init_level(SK_WARN);
     ok(1, "log level set");
 
+    # An object that is cut short, or has a member that is not a key, a colon and one
+    # value, or brackets that do not match, or a string with a raw control byte or
+    # bytes that are not UTF-8, is no query, whatever could still be read from it.
+    zero(parse_tool_call("causes_of", "{\"event\": \"Black Death\""), "arguments cut short are no query");
+    zero(parse_tool_call("civilizations_at", "{\"year\": 1200, "), "nor are they after a whole member");
+    zero(parse_tool_call("civilizations_at", "{\"year\": 12 34}"), "two numbers in one member are no year");
+    zero(parse_tool_call("civilizations_at", "{\"year\": 1,200}"), "1,200 is no year (was 1)");
+    zero(parse_tool_call("civilizations_at", "{\"year\": 1200, \"b\"}"), "a key without a value is refused");
+    zero(parse_tool_call("civilizations_at", "{\"year\": 1200, \"b\": [1}}"), "brackets have to match");
+    zero(parse_tool_call("causes_of", "{\"event\": \"Black\x01Death\"}"), "a raw control byte is refused");
+    zero(parse_tool_call("causes_of", "{\"event\": \"Black\xffDeath\"}"), "a byte that is not UTF-8 is refused");
+
+    # Other slips are passed over: a model makes them, and what was meant is plain.
+    ok(parse_tool_call("civilizations_at", "{\"year\": 1200,}"), "a trailing comma is passed over");
+    ok(parse_tool_call("events_in_range", "{\"start\": -500,, \"end\": 500}"), "a doubled one is");
+    ok(parse_tool_call("events_in_range", "{\"start\": -500 \"end\": 500}"), "a missing one is");
+    ok(parse_tool_call("causes_of", "Sure: {\"event\": \"Black Death\"}}"), "text around the object is");
+    ok(parse_tool_call("causes_of", "{\"event\": \"Black Death\", \"note\": nul}"),
+      "a bad value in an unused member is");
+
     test_decode();
+    #ifdef CYRIUS_TARGET_LINUX
+    test_child();
+    #endif
 
     return assert_summary();
 }
 
 var rc = main();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

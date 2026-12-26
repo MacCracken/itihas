@@ -50,10 +50,12 @@ fn itihas_err_new(code, msg: Str) {
 
 # The record's ITIHAS_ERR_* code.
 #must_use
+#inline
 fn itihas_err_code(e) { return load64(e + IERR_CODE); }
 
 # The record's message (Str), in serde's wording for a decode error.
 #must_use
+#inline
 fn itihas_err_msg(e): Str { return load64(e + IERR_MSG); }
 
 # Err(ItihasErr{code, msg}): return itihas_fail(ITIHAS_ERR_DESERIALIZE, "...").

@@ -9,6 +9,12 @@ enum CalOff { CAL_NAME = 0; CAL_TYPE = 8; CAL_EPOCH = 16; CAL_MONTHS = 24; CAL_L
 var calendar_vec = 0;
 var calendar_init_done = 0;
 
+# Where the finished table is kept (util.cyr): a vec of 8 records of 5 fields,
+# 2 of them Strs, named by the mask.
+const _CAL_KEEP_WORDS = 3 + 8 * (1 + 5 + 2 * 2);
+const _CAL_KEEP_STRS = (1 << (CAL_NAME / 8)) | (1 << (CAL_LEAP / 8));
+var _cal_keep[_CAL_KEEP_WORDS];
+
 # Allocate a calendar record. Normally only build_calendars calls this.
 #must_use
 fn cal_new(name: Str, ctype, epoch, months, leap: Str) {
@@ -23,18 +29,23 @@ fn cal_new(name: Str, ctype, epoch, months, leap: Str) {
 
 # The calendar's name (Str).
 #must_use
+#inline
 fn cal_name(p) { return load64(p + CAL_NAME); }
 # Calendar type, one of the CAL_* values.
 #must_use
+#inline
 fn cal_type(p) { return load64(p + CAL_TYPE); }
 # Epoch as a signed year: negative is BCE, no year zero.
 #must_use
+#inline
 fn cal_epoch(p) { return load64(p + CAL_EPOCH); }
 # Months in a common year.
 #must_use
+#inline
 fn cal_months(p) { return load64(p + CAL_MONTHS); }
 # The leap rule, in words (Str).
 #must_use
+#inline
 fn cal_leap(p) { return load64(p + CAL_LEAP); }
 
 # Build the calendar-system table (8 rows). Called once by the lazy initializer.
@@ -55,7 +66,11 @@ fn build_calendars() {
 # All 8 calendar systems in table order; built on first call. Shared: do not modify the vec.
 #must_use
 fn all_calendars() {
-    if (calendar_init_done == 0) { calendar_vec = build_calendars(); calendar_init_done = 1; }
+    if (calendar_init_done == 0) {
+        calendar_vec = _itihas_keep(build_calendars(), &_cal_keep, _CAL_KEEP_WORDS * 8,
+          CAL_SIZE, _CAL_KEEP_STRS);
+        calendar_init_done = 1;
+    }
     return calendar_vec;
 }
 # Number of calendar systems (8).

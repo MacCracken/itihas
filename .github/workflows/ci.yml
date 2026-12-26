@@ -25,8 +25,11 @@ jobs:
           # truth for the toolchain version — no version is hardcoded here.
           CYRIUS_VERSION="$(grep '^cyrius = ' cyrius.cyml | head -1 | sed 's/cyrius = "\(.*\)"/\1/')"
           echo "Installing Cyrius $CYRIUS_VERSION"
-          curl -sSf https://raw.githubusercontent.com/MacCracken/cyrius/main/scripts/install.sh | \
-            CYRIUS_VERSION="$CYRIUS_VERSION" sh
+          # Download, then run. In `curl … | sh` a failed download is an empty script, which
+          # succeeds, and the next step finds no `cyrius`.
+          curl -sSf --retry 5 --retry-all-errors -o "$RUNNER_TEMP/install.sh" \
+            https://raw.githubusercontent.com/MacCracken/cyrius/main/scripts/install.sh
+          CYRIUS_VERSION="$CYRIUS_VERSION" sh "$RUNNER_TEMP/install.sh"
           echo "$HOME/.cyrius/bin" >> "$GITHUB_PATH"
 
       - name: Resolve dependencies
@@ -53,18 +56,30 @@ jobs:
       - name: Verify ELF
         run: xxd -l 4 build/itihas | grep -q "7f45 4c46"
 
+      - name: Cross builds
+        # The library has to compile for every target its consumers build. A name that
+        # only the Linux syscall table defines fails here.
+        run: |
+          for t in aarch64 agnos win; do
+            cyrius build --$t src/main.cyr "build/itihas-$t"
+          done
+
       - name: Smoke test
         # build/itihas loads every data module and checks core invariants.
         run: |
+          set -o pipefail
           chmod +x build/itihas
           ./build/itihas 2>&1 | tee /tmp/smoke
           grep -q "smoke: OK" /tmp/smoke
 
       - name: Unit tests
-        # The full 153-assertion suite. assert_summary() prints "N failed".
+        # `cyrius test` has to succeed (pipefail keeps its status through tee), and the
+        # last line has to be the count, "N passed, 0 failed (N total)". The comma keeps
+        # "10 failed" out.
         run: |
+          set -o pipefail
           cyrius test tests/itihas.tcyr 2>&1 | tee /tmp/test_output
-          tail -1 /tmp/test_output | grep "0 failed"
+          tail -1 /tmp/test_output | grep ", 0 failed"
 
       - name: Benchmarks
         # Build + run the suite to catch performance regressions / build breakage.
@@ -73,10 +88,11 @@ jobs:
           ./build/itihas_bench
 
       - name: Verify dist bundle is current
-        # dist/itihas.cyr is committed for consumers; ensure it matches source.
+        # dist/ is committed for consumers: the bundle, and the list of stdlib leaves that
+        # `cyrius deps` reads beside it. Ensure both match the source.
         run: |
           cyrius distlib
-          git diff --exit-code dist/itihas.cyr || { echo "dist/itihas.cyr is stale — run 'cyrius distlib' and commit"; exit 1; }
+          git diff --exit-code dist/ || { echo "dist/ is stale — run 'cyrius distlib' and commit"; exit 1; }
 
   docs:
     name: Documentation
