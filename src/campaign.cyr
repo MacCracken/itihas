@@ -20,7 +20,7 @@ var _camp_keep[_CAMP_KEEP_WORDS];
 #must_use
 # `ba`/`bb` belligerents are FREE-TEXT `;`-lists, not keys into all_civilizations().
 fn camp_new(name: Str, region: Str, sy, ey, ba: Str, bb: Str, cmds: Str, out, desc: Str) {
-    var p = xalloc(CAMP_SIZE);
+    var p = itihas_xalloc(CAMP_SIZE);
     store64(p+CAMP_NAME,name); store64(p+CAMP_REGION,region);
     store64(p+CAMP_START,sy); store64(p+CAMP_END,ey);
     store64(p+CAMP_BELLA,ba); store64(p+CAMP_BELLB,bb); store64(p+CAMP_CMDS,cmds);
@@ -86,7 +86,7 @@ fn bat_desc(p) { return load64(p+BAT_DESC); }
 
 # Append a battle record to `camp`. Used by build_campaigns while assembling the table.
 fn bat_add(camp, name: Str, year, loc: Str, desc: Str) {
-    var b = xalloc(BAT_SIZE);
+    var b = itihas_xalloc(BAT_SIZE);
     store64(b+BAT_NAME,name); store64(b+BAT_YEAR,year);
     store64(b+BAT_LOC,loc); store64(b+BAT_DESC,desc);
     vec_push(load64(camp+CAMP_BATTLES), b);

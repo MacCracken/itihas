@@ -23,7 +23,7 @@ var _route_keep[_ROUTE_KEEP_WORDS];
 #must_use
 # `civs` is a FREE-TEXT `;`-list, not keys into all_civilizations().
 fn rt_new(name: Str, regions: Str, rtype, civs: Str, comm: Str, sy, ey, desc: Str) {
-    var p = xalloc(ROUTE_SIZE);
+    var p = itihas_xalloc(ROUTE_SIZE);
     store64(p+ROUTE_NAME,name); store64(p+ROUTE_REGIONS,regions); store64(p+ROUTE_TYPE,rtype);
     store64(p+ROUTE_CIVS,civs); store64(p+ROUTE_COMM,comm);
     store64(p+ROUTE_START,sy); store64(p+ROUTE_END,ey); store64(p+ROUTE_DESC,desc);

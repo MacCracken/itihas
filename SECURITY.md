@@ -9,7 +9,7 @@ Itihas is a pure historical data library providing civilization, era, event, cam
 | Area | Risk | Mitigation |
 |------|------|------------|
 | String processing | Buffer overflows | Cyrius Str type handles length; no raw pointer string ops in library code |
-| Heap allocation | Allocation exhaustion | Fixed data set (338 entities) in static storage once built; `xalloc` ends the process with a message when memory is refused |
+| Heap allocation | Allocation exhaustion | Fixed data set (338 entities) in static storage once built; `itihas_xalloc` ends the process with a message when memory is refused |
 | Year lookups | Integer overflow on extreme years | Bounded by i64 range; no arithmetic overflow in lookups |
 | Hoosh reply | Hostile or cut-short HTTP response | Bounded buffer, 30 s send and receive timeouts, a body shorter than its Content-Length refused |
 | Dependencies | Supply chain | Cyrius stdlib only, with hashes in `cyrius.lock`; bote only when the `mcp` feature is on |

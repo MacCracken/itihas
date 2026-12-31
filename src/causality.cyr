@@ -15,7 +15,7 @@ var _caus_keep[_CAUS_KEEP_WORDS];
 # Allocate a causal-link record. Normally only build_causalities calls this.
 #must_use
 fn caus_new(cause: Str, effect: Str, str, desc: Str) {
-    var p = xalloc(CAUS_SIZE);
+    var p = itihas_xalloc(CAUS_SIZE);
     store64(p+CAUS_CAUSE,cause); store64(p+CAUS_EFFECT,effect);
     store64(p+CAUS_STR,str); store64(p+CAUS_DESC,desc);
     return p;
@@ -127,7 +127,7 @@ fn causal_chain(event_name: Str, max_depth) {
         }
         if (already == 0) {
             vec_push(visited, ename);
-            var entry = xalloc(CH_SIZE);
+            var entry = itihas_xalloc(CH_SIZE);
             store64(entry + CH_NAME, ename);
             store64(entry + CH_DEPTH, 1);
             vec_push(results, entry);
@@ -154,7 +154,7 @@ fn causal_chain(event_name: Str, max_depth) {
             }
             if (already2 == 0) {
                 vec_push(visited, ename2);
-                var entry2 = xalloc(CH_SIZE);
+                var entry2 = itihas_xalloc(CH_SIZE);
                 store64(entry2 + CH_NAME, ename2);
                 store64(entry2 + CH_DEPTH, cdepth + 1);
                 vec_push(results, entry2);

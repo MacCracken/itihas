@@ -42,7 +42,7 @@ enum ItihasErrOff { IERR_CODE = 0; IERR_MSG = 8; IERR_SIZE = 16; }
 # A new error record holding `code` (an ITIHAS_ERR_* value) and `msg` (a Str).
 #must_use
 fn itihas_err_new(code, msg: Str) {
-    var e = xalloc(IERR_SIZE);
+    var e = itihas_xalloc(IERR_SIZE);
     store64(e + IERR_CODE, code);
     store64(e + IERR_MSG, msg);
     return e;

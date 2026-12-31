@@ -1,47 +1,47 @@
 # Benchmarks
 
-Latest: **2026-12-25T23:51:11Z** -- commit `4d96d78`
+Latest: **2026-12-31T07:05:42Z** -- commit `bfd2717`
 
-Tracking: `0ec104c` (baseline) -> `fcbeb4a` (mid) -> `4d96d78` (current)
+Tracking: `0ec104c` (baseline) -> `e516dd7` (mid) -> `bfd2717` (current)
 
-| Benchmark | Baseline (`0ec104c`) | Mid (`fcbeb4a`) | Current (`4d96d78`) |
+| Benchmark | Baseline (`0ec104c`) | Mid (`e516dd7`) | Current (`bfd2717`) |
 |-----------|------|------|------|
-| `all_eras` | 6.00 ns | 4.00 ns **-33%** | 3.00 ns **-50%** |
-| `eras_containing_500bce` | 441.0 ns | 352.0 ns **-20%** | 134.0 ns **-70%** |
-| `all_civilizations` | 5.00 ns | 5.00 ns | 4.00 ns **-20%** |
-| `civs_active_at_500bce` | 944.0 ns | 706.0 ns **-25%** | 189.0 ns **-80%** |
-| `civs_by_region_mediterranean` † | 1000.0 ns | 829.0 ns | 1213.0 ns |
-| `all_events` | 5.00 ns | 5.00 ns | 3.00 ns **-40%** |
-| `events_by_category_war` | 930.0 ns | 960.0 ns +3% | 550.0 ns **-41%** |
-| `events_at_year_476` | 840.0 ns | 793.0 ns **-6%** | 457.0 ns **-46%** |
-| `events_between_500bce_500ce` | 2000.0 ns | 1898.0 ns **-5%** | 365.0 ns **-82%** |
-| `all_calendars` | 6.00 ns | 5.00 ns **-17%** | 4.00 ns **-33%** |
-| `calendar_by_name_gregorian` † | 85.00 ns | 129.0 ns | 69.00 ns |
+| `all_eras` | 6.00 ns | 5.00 ns **-17%** | 3.00 ns **-50%** |
+| `eras_containing_500bce` | 441.0 ns | 356.0 ns **-19%** | 120.0 ns **-73%** |
+| `all_civilizations` | 5.00 ns | 5.00 ns | 3.00 ns **-40%** |
+| `civs_active_at_500bce` | 944.0 ns | 717.0 ns **-24%** | 168.0 ns **-82%** |
+| `civs_by_region_mediterranean` † | 1000.0 ns | 840.0 ns | 1055.0 ns |
+| `all_events` | 5.00 ns | 4.00 ns **-20%** | 3.00 ns **-40%** |
+| `events_by_category_war` | 930.0 ns | 942.0 ns | 505.0 ns **-46%** |
+| `events_at_year_476` | 840.0 ns | 794.0 ns **-5%** | 421.0 ns **-50%** |
+| `events_between_500bce_500ce` | 2000.0 ns | 1900.0 ns **-5%** | 337.0 ns **-83%** |
+| `all_calendars` | 6.00 ns | 5.00 ns **-17%** | 3.00 ns **-50%** |
+| `calendar_by_name_gregorian` † | 85.00 ns | 129.0 ns | 65.00 ns |
 | `all_figures` | 6.00 ns | 5.00 ns **-17%** | 3.00 ns **-50%** |
-| `figures_by_domain_scientist` | 494.0 ns | 510.0 ns +3% | 325.0 ns **-34%** |
-| `all_causalities` | 5.00 ns | 5.00 ns | 4.00 ns **-20%** |
-| `causes_of_french_revolution` † | 316.0 ns | 246.0 ns | 306.0 ns |
-| `chain_writing_depth3` † | 2000.0 ns | 400.0 ns | 1685.0 ns |
-| `all_interactions` | 6.00 ns | 5.00 ns **-17%** | 4.00 ns **-33%** |
-| `interactions_for_rome` † | 543.0 ns | 591.0 ns | 547.0 ns |
-| `influence_score_egypt_hittite` † | 728.0 ns | 552.0 ns | 647.0 ns |
-| `all_sites` | 6.00 ns | 5.00 ns **-17%** | 4.00 ns **-33%** |
-| `sites_by_region_near_east` † | 1000.0 ns | 536.0 ns | 918.0 ns |
-| `sites_active_at_500bce` | 296.0 ns | 310.0 ns +5% | 222.0 ns **-25%** |
-| `all_routes` | 6.00 ns | 5.00 ns **-17%** | 4.00 ns **-33%** |
-| `routes_by_region_east_asia` † | 1000.0 ns | 240.0 ns | 928.0 ns |
-| `routes_by_commodity_silk` † | 2000.0 ns | 319.0 ns | 1166.0 ns |
+| `figures_by_domain_scientist` | 494.0 ns | 500.0 ns | 310.0 ns **-37%** |
+| `all_causalities` | 5.00 ns | 4.00 ns **-20%** | 3.00 ns **-40%** |
+| `causes_of_french_revolution` † | 316.0 ns | 248.0 ns | 278.0 ns |
+| `chain_writing_depth3` † | 2000.0 ns | 403.0 ns | 1584.0 ns |
+| `all_interactions` | 6.00 ns | 4.00 ns **-33%** | 3.00 ns **-50%** |
+| `interactions_for_rome` † | 543.0 ns | 590.0 ns | 497.0 ns |
+| `influence_score_egypt_hittite` † | 728.0 ns | 552.0 ns | 575.0 ns |
+| `all_sites` | 6.00 ns | 5.00 ns **-17%** | 3.00 ns **-50%** |
+| `sites_by_region_near_east` † | 1000.0 ns | 535.0 ns | 819.0 ns |
+| `sites_active_at_500bce` | 296.0 ns | 306.0 ns +3% | 205.0 ns **-31%** |
+| `all_routes` | 6.00 ns | 5.00 ns **-17%** | 3.00 ns **-50%** |
+| `routes_by_region_east_asia` † | 1000.0 ns | 240.0 ns | 896.0 ns |
+| `routes_by_commodity_silk` † | 2000.0 ns | 319.0 ns | 1060.0 ns |
 | `all_campaigns` | 5.00 ns | 5.00 ns | 4.00 ns **-20%** |
-| `campaigns_by_commander_napoleon` † | 2000.0 ns | 301.0 ns | 1298.0 ns |
-| `campaigns_between_500bce_500ce` | 243.0 ns | 206.0 ns **-15%** | 120.0 ns **-51%** |
-| `era_to_json` | -- | -- | 1594.0 ns |
-| `json_array_eras` | -- | -- | 35310.0 ns |
-| `json_array_events` | -- | -- | 157261.0 ns |
-| `json_array_campaigns` | -- | -- | 64194.0 ns |
-| `era_from_json` | -- | -- | 440.0 ns |
-| `json_decode_eras` | -- | -- | 11243.0 ns |
-| `json_decode_civilizations` | -- | -- | 25657.0 ns |
-| `json_decode_events` | -- | -- | 47293.0 ns |
+| `campaigns_by_commander_napoleon` † | 2000.0 ns | 301.0 ns | 1140.0 ns |
+| `campaigns_between_500bce_500ce` | 243.0 ns | 206.0 ns **-15%** | 108.0 ns **-56%** |
+| `era_to_json` | -- | -- | 1376.0 ns |
+| `json_array_eras` | -- | -- | 31241.0 ns |
+| `json_array_events` | -- | -- | 139608.0 ns |
+| `json_array_campaigns` | -- | -- | 56093.0 ns |
+| `era_from_json` | -- | -- | 371.0 ns |
+| `json_decode_eras` | -- | -- | 9659.0 ns |
+| `json_decode_civilizations` | -- | -- | 22244.0 ns |
+| `json_decode_events` | -- | -- | 39898.0 ns |
 
 † Through cyrius 6.6.4 this row's wrapper passed its string argument to a
 `: Str` parameter as a raw cstr, so the query matched nothing and the row

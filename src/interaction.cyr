@@ -15,7 +15,7 @@ var _int_keep[_INT_KEEP_WORDS];
 # Allocate an interaction record. Normally only build_interactions calls this.
 #must_use
 fn int_new(ca: Str, cb: Str, itype, sy, ey, desc: Str) {
-    var p = xalloc(INT_SIZE);
+    var p = itihas_xalloc(INT_SIZE);
     store64(p+INT_CIVA,ca); store64(p+INT_CIVB,cb); store64(p+INT_TYPE,itype);
     store64(p+INT_START,sy); store64(p+INT_END,ey); store64(p+INT_DESC,desc);
     return p;

@@ -113,7 +113,7 @@ Also feeds:
 ## Development
 
 ```bash
-cyrius test tests/itihas.tcyr   # Full unit suite (607 assertions)
+cyrius test tests/itihas.tcyr   # Full unit suite (613 assertions)
 ./scripts/bench-history.sh      # Benchmarks + history (mandatory per release)
 cyrius lint src/*.cyr           # Lint
 cyrius distlib                  # Regenerate dist/itihas.cyr

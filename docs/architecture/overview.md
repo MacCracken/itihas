@@ -9,7 +9,7 @@ itihas/
 ├── src/
 │   ├── main.cyr          — binary entry point / smoke test
 │   ├── lib.cyr           — library aggregator (public API; drives distlib bundle)
-│   ├── util.cyr          — xalloc, case folding, sort, tracing, JSON escaping, strict integers
+│   ├── util.cyr          — itihas_xalloc, case folding, sort, tracing, JSON escaping, strict integers
 │   ├── error.cyr         — ItihasError codes + ItihasErr {code, msg} Err payload
 │   ├── era.cyr           — historical periods, date ranges, era categories
 │   │                       25 eras (8 global + 17 regional), temporal/scope lookups
@@ -37,7 +37,7 @@ itihas/
 │   ├── hoosh.cyr         — LLM-powered historical queries + data-answer path
 │   └── mcp.cyr           — five MCP tools over bote (opt-in, not in the bundle)
 ├── tests/
-│   ├── itihas.tcyr       — full unit suite, 607 assertions (cyrius test)
+│   ├── itihas.tcyr       — full unit suite, 613 assertions (cyrius test)
 │   └── itihas.bcyr       — 36-benchmark suite (cyrius bench)
 ├── tests-mcp/
 │   └── itihas-mcp.tcyr   — MCP suite, 65 assertions (--features mcp)
@@ -86,7 +86,7 @@ A record is a block of 8-byte fields at offsets named by an enum
 `#derive(accessors)` struct over the same layout, and its accessors call the
 generated ones (`fn era_name(p) { return Era_name(p); }`).
 
-A table is built on first access with `xalloc()`, then copied into a static
+A table is built on first access with `itihas_xalloc()`, then copied into a static
 array declared beside it: the vec, its records and their Str headers. Subsequent
 calls return that copy, which neither `alloc_reset()` nor a caller's
 `alloc_push()` scope can take back. The year-sorted views and the JSON decoders'

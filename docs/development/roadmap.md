@@ -1,6 +1,6 @@
 # Development Roadmap
 
-> **Current**: 2.7.1 | **Compiler**: cyrius 6.7.24 | **Tests**: 607 + 65 MCP | **Coverage**: 92% (reference) | **Lint**: clean | **Doc gate**: clean
+> **Current**: 2.7.2 | **Compiler**: cyrius 6.7.24 | **Tests**: 613 + 65 MCP | **Coverage**: 92% (reference) | **Lint**: clean | **Doc gate**: clean
 
 This file tracks **open work only**, pinned to the minor line that owns it.
 Completed releases live in [CHANGELOG.md](../../CHANGELOG.md) and are not
@@ -27,20 +27,21 @@ fields with `load64(p + OFFSET)` / `store64` against offset enums that nothing
 checks: two fields sharing an offset would alias silently, where a struct makes
 it a compile error. Strictly **one module per patch release**, each with layout
 assertions that pin every field to its offset in both directions, and its own
-interleaved A/B. 2.7.0 shipped the `era` / `civ` / `event` JSON decoders and
-2.7.1 the move to cyrius 6.7.24, so the arc starts at 2.7.2.
+interleaved A/B. 2.7.0 shipped the `era` / `civ` / `event` JSON decoders,
+2.7.1 the move to cyrius 6.7.24 and 2.7.2 the renames that let abaco and avatara
+stand beside itihas, so the arc starts at 2.7.3.
 
 | Release | Module | Why this order |
 |---------|--------|----------------|
-| 2.7.2 | `civilization` | Hottest after `era`: `civs_active_at`, `civs_by_region` and the founding-year view |
-| 2.7.3 | `event` | 105 rows, the year-sorted view and three range queries |
-| 2.7.4 | `campaign` | Range query plus the commander/belligerent token matchers |
-| 2.7.5 | `site` | Two range predicates (occupation, discovery) |
-| 2.7.6 | `trade` | Commodity and civilization token matchers |
-| 2.7.7 | `figure` | Domain filter only |
-| 2.7.8 | `interaction` | Read by `influence_score`'s in-place scan |
-| 2.7.9 | `causality` | Read by `causal_chain`'s frontier walk |
-| 2.7.10 | `calendar` | 8 rows, no hot path |
+| 2.7.3 | `civilization` | Hottest after `era`: `civs_active_at`, `civs_by_region` and the founding-year view |
+| 2.7.4 | `event` | 105 rows, the year-sorted view and three range queries |
+| 2.7.5 | `campaign` | Range query plus the commander/belligerent token matchers |
+| 2.7.6 | `site` | Two range predicates (occupation, discovery) |
+| 2.7.7 | `trade` | Commodity and civilization token matchers |
+| 2.7.8 | `figure` | Domain filter only |
+| 2.7.9 | `interaction` | Read by `influence_score`'s in-place scan |
+| 2.7.10 | `causality` | Read by `causal_chain`'s frontier walk |
+| 2.7.11 | `calendar` | 8 rows, no hot path |
 
 **Rule from the `era` migration, binding on every row above.** Keep the `x_*`
 names as the public API and mark each one `#inline`: `x_field(p)` delegating to

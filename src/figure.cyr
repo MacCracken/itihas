@@ -15,7 +15,7 @@ var _fig_keep[_FIG_KEEP_WORDS];
 #must_use
 # `civ` is FREE TEXT, not a key into all_civilizations() — see docs/guides/usage.md.
 fn fig_new(name: Str, by, dy, civ: Str, dom, desc: Str) {
-    var p = xalloc(FIG_SIZE);
+    var p = itihas_xalloc(FIG_SIZE);
     store64(p+FIG_NAME,name); store64(p+FIG_BIRTH,by); store64(p+FIG_DEATH,dy);
     store64(p+FIG_CIV,civ); store64(p+FIG_DOM,dom); store64(p+FIG_DESC,desc);
     return p;

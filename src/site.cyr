@@ -23,7 +23,7 @@ var _site_keep[_SITE_KEEP_WORDS];
 #must_use
 # `civ` is FREE TEXT, not a key into all_civilizations() — see docs/guides/usage.md.
 fn site_new(name: Str, loc: Str, reg: Str, st, civ: Str, sy, ey, disc, desc: Str) {
-    var p = xalloc(SITE_SIZE);
+    var p = itihas_xalloc(SITE_SIZE);
     store64(p+SITE_NAME,name); store64(p+SITE_LOC,loc); store64(p+SITE_REG,reg);
     store64(p+SITE_TYPE,st); store64(p+SITE_CIV,civ);
     store64(p+SITE_START,sy); store64(p+SITE_END,ey); store64(p+SITE_DISC,disc); store64(p+SITE_DESC,desc);

@@ -17,7 +17,7 @@ var _evt_keep[_EVT_KEEP_WORDS];
 #must_use
 # `civs` is a FREE-TEXT `;`-list, not keys into all_civilizations().
 fn evt_new(name: Str, year, era: Str, cat, desc: Str, civs: Str, sig) {
-    var p = xalloc(EVT_SIZE);
+    var p = itihas_xalloc(EVT_SIZE);
     store64(p+EVT_NAME,name); store64(p+EVT_YEAR,year); store64(p+EVT_ERA,era);
     store64(p+EVT_CAT,cat); store64(p+EVT_DESC,desc); store64(p+EVT_CIVS,civs); store64(p+EVT_SIG,sig);
     return p;

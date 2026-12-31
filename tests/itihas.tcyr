@@ -13,6 +13,19 @@
 
 # Stdlib auto-included via cyrius.cyml
 
+# Names that itihas shared with other libraries through 2.7.1. They stand in front of
+# itihas's sources because the last definition of a name serves the whole program: a
+# name that came back there would take these over. The checks are under "names beside
+# other libraries".
+#
+# abaco's two case functions, as its bundle has them: a C string in, one out. itihas's
+# took a Str, so in a program with both libraries abaco's own calls got the wrong ones.
+fn str_lower(s) { return str_lower_cstr(s); }
+# The other of the two.
+fn str_upper(s) { return str_upper_cstr(s); }
+# avatara's name. Its own allocates, as itihas's does; this one is known by its answer.
+fn xalloc(n) { return 0 - n; }
+
 include "src/util.cyr"
 include "src/error.cyr"
 include "src/era.cyr"
@@ -746,7 +759,7 @@ fn main() {
     # ---------------------------------------------------------------
     println("--- era struct layout ---");
     check(ERA_SIZE, 56, "ERA_SIZE=56");
-    var lp = xalloc(ERA_SIZE);
+    var lp = itihas_xalloc(ERA_SIZE);
     Era_set_name(lp, 11);        check(load64(lp + ERA_NAME), 11, "Era_set_name -> ERA_NAME");
     Era_set_start_year(lp, 22);  check(load64(lp + ERA_START), 22, "Era_set_start_year -> ERA_START");
     Era_set_end_year(lp, 33);    check(load64(lp + ERA_END), 33, "Era_set_end_year -> ERA_END");
@@ -1201,30 +1214,43 @@ fn main() {
     # ---------------------------------------------------------------
     # Checked allocation (CWE-690)
     # ---------------------------------------------------------------
-    println("--- xalloc ---");
+    println("--- itihas_xalloc ---");
     # Every allocation site in itihas writes into its result immediately, so an
-    # unchecked alloc under exhaustion is a near-NULL write. xalloc aborts
+    # unchecked alloc under exhaustion is a near-NULL write. itihas_xalloc aborts
     # instead (exit 134 = 128 + SIGABRT), following avatara's ADR-009.
     # The abort path cannot be asserted from in-process — it exits — so this
     # covers the success path and that the memory is actually usable.
-    var xa = xalloc(64);
-    ok(xa, "xalloc returns a pointer");
+    var xa = itihas_xalloc(64);
+    ok(xa, "itihas_xalloc returns a pointer");
     store64(xa, 0x1234);
-    check(load64(xa), 0x1234, "xalloc memory is writable and reads back");
-    var xb = xalloc(8);
-    ok(xb != xa, "xalloc hands out distinct blocks");
-    # xalloc(0) is NOT tested here: the stdlib alloc() returns 0 for a
-    # zero-size request, so xalloc aborts — deliberately, and with a distinct
+    check(load64(xa), 0x1234, "itihas_xalloc memory is writable and reads back");
+    var xb = itihas_xalloc(8);
+    ok(xb != xa, "itihas_xalloc hands out distinct blocks");
+    # itihas_xalloc(0) is NOT tested here: the stdlib alloc() returns 0 for a
+    # zero-size request, so itihas_xalloc aborts — deliberately, and with a distinct
     # "non-positive size" diagnostic rather than a misleading OOM message,
     # because that is a caller bug. No itihas call site can reach it: every
     # size is either a positive struct-size constant or `len + 1`.
 
     # ---------------------------------------------------------------
+    # Names beside other libraries
+    # ---------------------------------------------------------------
+    # Through 2.7.1 the first two calls reached itihas's functions, which read a length
+    # out of the letters.
+    println("--- names beside other libraries ---");
+    ok(streq(str_lower("Nautical Mile"), "nautical mile"), "abaco's str_lower is abaco's");
+    ok(streq(str_upper("usd"), "USD"), "abaco's str_upper is abaco's");
+    ok(str_eq(itihas_str_lower(str_from("Nautical Mile")), str_from("nautical mile")), "itihas_str_lower beside it");
+    ok(str_eq(itihas_str_upper(str_from("usd")), str_from("USD")), "itihas_str_upper beside it");
+    check(xalloc(24), 0 - 24, "avatara's xalloc is avatara's");
+    ok(itihas_xalloc(24) > 0, "itihas_xalloc beside it");
+
+    # ---------------------------------------------------------------
     # 2.4.2 regressions — util helpers
     # ---------------------------------------------------------------
     println("--- util helpers ---");
-    ok(str_eq(str_lower(str_from("MiXeD Case 123")), str_from("mixed case 123")), "str_lower ASCII");
-    ok(str_eq(str_upper(str_from("MiXeD Case 123")), str_from("MIXED CASE 123")), "str_upper ASCII");
+    ok(str_eq(itihas_str_lower(str_from("MiXeD Case 123")), str_from("mixed case 123")), "itihas_str_lower ASCII");
+    ok(str_eq(itihas_str_upper(str_from("MiXeD Case 123")), str_from("MIXED CASE 123")), "itihas_str_upper ASCII");
     check(str_eq_lower(str_from("Bronze Age"), str_from("BRONZE age")), 1, "str_eq_lower folds");
     check(str_eq_lower(str_from("abc"), str_from("abcd")), 0, "str_eq_lower length differs");
 

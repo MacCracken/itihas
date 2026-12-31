@@ -23,7 +23,7 @@ enum QueryOff { Q_TYPE=0; Q_ARG1=8; Q_ARG2=16; Q_SIZE=24; }
 # Cyrius has one flat function namespace — the unprefixed name silently
 # shadowed libro's for any consumer linking both.
 fn hoosh_query_new(qtype, a1, a2) {
-    var q = xalloc(Q_SIZE);
+    var q = itihas_xalloc(Q_SIZE);
     store64(q+Q_TYPE, qtype);
     store64(q+Q_ARG1, a1);
     store64(q+Q_ARG2, a2);
@@ -60,7 +60,7 @@ enum RespOff { RESP_SRC=0; RESP_CONTENT=8; RESP_DATA=16; RESP_SIZE=24; }
 # Allocate a response: source (SRC_DATA, SRC_LLM or SRC_HYBRID), answer text, and JSON data.
 #must_use
 fn resp_new(src, content: Str, data: Str) {
-    var r = xalloc(RESP_SIZE);
+    var r = itihas_xalloc(RESP_SIZE);
     store64(r+RESP_SRC, src);
     store64(r+RESP_CONTENT, content);
     store64(r+RESP_DATA, data);
@@ -276,7 +276,7 @@ fn _build_post_header(buf, path, host, body_len) {
     memcpy(buf + pos, "Connection: close", 17); pos = pos + 17;
     store8(buf + pos, 13); store8(buf + pos + 1, 10); pos = pos + 2;
     memcpy(buf + pos, "Content-Length: ", 16); pos = pos + 16;
-    # A stack buffer: an xalloc here aborted the process on OOM, on the one path
+    # A stack buffer: an itihas_xalloc here aborted the process on OOM, on the one path
     # that is meant to degrade (2.6.2).
     var cl_buf[32];
     var cl_len = fmt_int_buf(body_len, &cl_buf);
@@ -320,7 +320,7 @@ fn hoosh_post(port, body: Str) {
         _hoosh_warn("hoosh_post: connect() refused", 29);
         return 0;
     }
-    # Explicit check rather than xalloc: hoosh_post's caller already handles a
+    # Explicit check rather than itihas_xalloc: hoosh_post's caller already handles a
     # 0 return and logs it, so a transient allocation failure on the network
     # path should degrade, not take the process down.
     var hdr = alloc(HOOSH_HDR_CAP);
@@ -669,7 +669,7 @@ fn _extract_tool_call(body, body_len) {
     }
     else { return 0; }
 
-    var result = xalloc(16);
+    var result = itihas_xalloc(16);
     store64(result, tool_name);
     store64(result + 8, args_str);
     return result;

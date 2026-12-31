@@ -1,5 +1,5 @@
 # util.cyr — itihas utility functions
-# Checked allocation (xalloc), ASCII case folding and comparison, a stable sort,
+# Checked allocation (itihas_xalloc), ASCII case folding and comparison, a stable sort,
 # query tracing, JSON string escaping/unescaping, strict integer parsing, and
 # delimited-list membership. Included first: every other module uses it.
 
@@ -17,16 +17,19 @@
 # null, because a library cannot invent a recovery its caller did not ask for.
 # Exit 134 is 128 + SIGABRT, the shell convention for "aborted".
 #
-# Use xalloc for any allocation whose failure has no local recovery. Where a
+# Prefixed since 2.7.2: avatara has an xalloc of its own, and Cyrius has one
+# namespace.
+#
+# Use itihas_xalloc for any allocation whose failure has no local recovery. Where a
 # caller CAN degrade meaningfully — hoosh's network buffers, which return a
 # failure the caller already reports — check `alloc` explicitly instead.
 #must_use
-fn xalloc(n) {
+fn itihas_xalloc(n) {
     # A non-positive size is a CALLER bug, not exhaustion, and the stdlib
     # alloc() returns 0 for it — reporting that as "out of memory" would send
     # the reader hunting the wrong problem entirely.
     if (n <= 0) {
-        var bad = "itihas: fatal - xalloc called with a non-positive size\n";
+        var bad = "itihas: fatal - itihas_xalloc called with a non-positive size\n";
         syscall(SYS_WRITE, 2, bad, strlen(bad));
         syscall(SYS_EXIT, 134);
     }
@@ -59,7 +62,7 @@ fn xalloc(n) {
 # `cur` is two words of the caller's: the next free address and the end of the
 # array.
 
-# The next `n` bytes of the array. Aborts, as xalloc does, when they do not fit:
+# The next `n` bytes of the array. Aborts, as itihas_xalloc does, when they do not fit:
 # the table grew and the array beside it did not.
 fn _itihas_keep_room(cur, n) {
     var at = load64(cur);
@@ -142,12 +145,14 @@ fn _itihas_sorted_view(held, src, cmp, store, cap) {
     return view;
 }
 
-# Convert Str to lowercase (ASCII only, allocates new)
+# Convert Str to lowercase (ASCII only, allocates new). Prefixed, as Cyrius has
+# one namespace and the last definition of a name serves the whole program: abaco
+# has a str_lower and a str_upper of its own, which take a C string and return one.
 #must_use
-fn str_lower(s) {
+fn itihas_str_lower(s) {
     var slen = str_len(s);
     var sd = str_data(s);
-    var buf = xalloc(slen + 1);
+    var buf = itihas_xalloc(slen + 1);
     var li = 0;
     while (li < slen) {
         var c = load8(sd + li);
@@ -161,10 +166,10 @@ fn str_lower(s) {
 
 # Convert Str to uppercase (ASCII only, allocates new)
 #must_use
-fn str_upper(s) {
+fn itihas_str_upper(s) {
     var slen = str_len(s);
     var sd = str_data(s);
-    var buf = xalloc(slen + 1);
+    var buf = itihas_xalloc(slen + 1);
     var ui = 0;
     while (ui < slen) {
         var c = load8(sd + ui);
@@ -252,7 +257,7 @@ fn vec_sort(v, cmp) {
 # Trace a query with one integer argument (a year, a depth, an enum tag).
 fn itrace_i(msg, key, val) {
     if (sakshi_get_level() < SK_DEBUG) { return 0; }
-    # A stack buffer: through 2.6.1 every DEBUG trace leaked a 24-byte xalloc.
+    # A stack buffer: through 2.6.1 every DEBUG trace leaked a 24-byte allocation.
     var b[24];
     var n = fmt_int_buf(val, &b);
     sakshi_log_kv(SK_DEBUG, msg, strlen(msg), key, strlen(key), &b, n);

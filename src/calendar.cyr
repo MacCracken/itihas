@@ -18,7 +18,7 @@ var _cal_keep[_CAL_KEEP_WORDS];
 # Allocate a calendar record. Normally only build_calendars calls this.
 #must_use
 fn cal_new(name: Str, ctype, epoch, months, leap: Str) {
-    var p = xalloc(CAL_SIZE);
+    var p = itihas_xalloc(CAL_SIZE);
     store64(p + CAL_NAME, name);
     store64(p + CAL_TYPE, ctype);
     store64(p + CAL_EPOCH, epoch);

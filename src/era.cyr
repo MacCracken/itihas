@@ -39,7 +39,7 @@ var _era_keep[_ERA_KEEP_WORDS];
 # Allocate an era record. Normally only build_eras calls this.
 #must_use
 fn era_new(name: Str, sy, ey, region: Str, desc: Str, cat, scope) {
-    var p = xalloc(ERA_SIZE);
+    var p = itihas_xalloc(ERA_SIZE);
     Era_set_name(p, name);
     Era_set_start_year(p, sy);
     Era_set_end_year(p, ey);

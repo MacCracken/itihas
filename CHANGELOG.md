@@ -7,6 +7,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.7.2] - 2026-12-30
+
+Three functions have another name, so that itihas fits into one program with abaco
+and with avatara. No record and no result changes. The unit suite has 613 assertions
+(607 in 2.7.1).
+
+### Breaking — three functions renamed
+
+| 2.7.1 | 2.7.2 | Shared with |
+|---|---|---|
+| `str_lower(s)` | `itihas_str_lower(s)` | abaco |
+| `str_upper(s)` | `itihas_str_upper(s)` | abaco |
+| `xalloc(n)` | `itihas_xalloc(n)` | avatara |
+
+- **util** — the three take and return what they did.
+
+  *What a caller has to do*: put the prefix in front of the three names. No repository
+  beside this one calls them. The old names are not kept as aliases, because it is the
+  names that collide. A call left as it was does not build, `undefined function
+  'str_lower'`, unless another library in the program has that name. abaco's two take
+  and return a C string; avatara's `xalloc` does not end the process for a size of 0 or
+  less, as itihas's does.
+
+### Fixed
+
+- **A program with itihas and abaco.** abaco has a `str_lower` and a `str_upper` as
+  well, and in Cyrius the last definition of a name serves the whole program. With
+  itihas included behind abaco, abaco's own calls took the letters of a unit's name
+  for a `Str`, and `UnitRegistry_new()` ended the program with `itihas: fatal - heap
+  allocation failed`, exit 134. In the other order it worked, with two warnings from
+  the compiler. Both orders now build without a warning. Found by kiran, which needs
+  itihas through sankhya and abaco through dhvani.
+- **A program with itihas and avatara** built with the warning `duplicate fn 'xalloc'`,
+  and one library's allocations ran through the other's function. sankhya needs both, so
+  every program with sankhya had it.
+
 ## [2.7.1] - 2026-12-24
 
 The move from cyrius 6.7.18 to 6.7.24, and what the new toolchain broke or made

@@ -16,7 +16,7 @@ var _civ_keep[_CIV_KEEP_WORDS];
 # Allocate a civilization record. Normally only build_civs calls this.
 #must_use
 fn civ_new(name: Str, region: Str, peak: Str, fy, ey, traits: Str, script: Str, lang: Str) {
-    var p = xalloc(CIV_SIZE);
+    var p = itihas_xalloc(CIV_SIZE);
     store64(p+CIV_NAME, name); store64(p+CIV_REGION, region); store64(p+CIV_PEAK, peak);
     store64(p+CIV_FOUND, fy); store64(p+CIV_END, ey);
     store64(p+CIV_TRAITS, traits); store64(p+CIV_SCRIPT, script); store64(p+CIV_LANG, lang);
